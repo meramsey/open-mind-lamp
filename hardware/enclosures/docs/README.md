@@ -7,10 +7,10 @@ already-started Solo sequences, [BOM.md](../BOM.md) for quantities, and
 **Mechanical enclosure revision 1.0-fit-prototype.** Actual STL geometry has
 been checked as CAD solids and for assembly interference. All 23 STL designs
 passed closed-mesh, coherent-winding, single-shell, positive-volume and
-nondegenerate-triangle checks. Reported progress is partial: the Solo shade,
-lamp carrier and keeper have been printed, with a favorable temporary lighting
-observation. Full fit, electrical/current, thermal and calibrated optical
-validation remain pending; Duo is unassembled. Print fit parts first. See
+nondegenerate-triangle checks. The user reports printing the Solo shade, carrier
+and keeper, then provisionally assembling and powering Solo; final screws are
+pending. Measured fit/cable clearance, electrical/current, thermal and calibrated
+optical acceptance remain pending. Duo is unassembled. Print fit parts first. See
 ../PRINT_ORDER.md for the already-started Solo continuation sequence.
 
 ## Two builds

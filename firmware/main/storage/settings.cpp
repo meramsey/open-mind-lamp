@@ -50,7 +50,7 @@ bool patch_settings(const cJSON* j, Settings& output) {
 #undef INTEGER
 #undef BOOL
         if (!std::strcmp(item->string, "mode") && cJSON_IsNumber(item) &&
-            item->valuedouble >= 0 && item->valuedouble <= 6 && std::floor(item->valuedouble)==item->valuedouble) {
+            item->valuedouble >= 0 && item->valuedouble <= 9 && std::floor(item->valuedouble)==item->valuedouble) {
             s.mode=static_cast<Mode>(item->valueint); continue;
         }
         return false;

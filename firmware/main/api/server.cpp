@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cerrno>
 #include <cstdlib>
+#include <inttypes.h>
 #include <memory>
 #include <new>
 namespace oml {
@@ -31,6 +32,7 @@ static bool step_request(const cJSON* j, uint32_t& run, uint32_t& step) {
     run=static_cast<uint32_t>(r->valuedouble); step=static_cast<uint32_t>(s->valuedouble); return true;
 }
 static void headers(httpd_req_t* req) {
+    httpd_resp_set_hdr(req,"X-OML-API-Schema","2");
     httpd_resp_set_hdr(req,"Cache-Control","no-store");
     httpd_resp_set_hdr(req,"X-Content-Type-Options","nosniff");
     httpd_resp_set_hdr(req,"X-Frame-Options","DENY");
@@ -80,6 +82,19 @@ static bool authorized(httpd_req_t* r) {
     for (unsigned i=0;i<64;++i) diff|=static_cast<unsigned char>(auth[i+7]^token[i]);
     return diff==0;
 }
+static bool unique_json_keys(const cJSON* item) {
+    if (cJSON_IsObject(item)) {
+        for (const cJSON* a=item->child;a;a=a->next) {
+            if (!a->string) return false;
+            for (const cJSON* b=a->next;b;b=b->next)
+                if (!b->string || !std::strcmp(a->string,b->string)) return false;
+        }
+    }
+    if (cJSON_IsObject(item) || cJSON_IsArray(item))
+        for (const cJSON* child=item->child;child;child=child->next)
+            if (!unique_json_keys(child)) return false;
+    return true;
+}
 static cJSON* body(httpd_req_t* r) {
     if (r->content_len==0 || r->content_len>2048) return nullptr;
     char buffer[2049]; size_t used=0;
@@ -100,8 +115,7 @@ static cJSON* body(httpd_req_t* r) {
     }
     cJSON* j=cJSON_ParseWithOpts(buffer,nullptr,true);
     if (!cJSON_IsObject(j)) { cJSON_Delete(j); return nullptr; }
-    for(const cJSON* a=j->child;a;a=a->next) for(const cJSON* b=a->next;b;b=b->next)
-        if(!std::strcmp(a->string,b->string)) { cJSON_Delete(j); return nullptr; }
+    if (!unique_json_keys(j)) { cJSON_Delete(j); return nullptr; }
     return j;
 }
 static esp_err_t get(httpd_req_t* r) {
@@ -133,16 +147,19 @@ static esp_err_t get(httpd_req_t* r) {
         return send_trace(r,*s,after);
     }
     if(!std::strcmp(r->uri,"/api/export")) {
-        FILE* file;
+        FILE* file; const char* export_path; uint32_t export_schema; bool committed;
         { Lock lock(*app);
           if(app->session.active() || !app->session.available()) return fail(r,"409 Conflict","{\"error\":\"Stop a recorded session before export\"}");
-          file=std::fopen(Session::path,"r"); }
+          export_path=app->session.export_path(); export_schema=app->session.schema_version();
+          committed=app->session.committed(); file=std::fopen(export_path,"r"); }
         if(!file) return fail(r,"500 Internal Server Error","{\"error\":\"Could not read session\"}");
         httpd_resp_set_type(r,"application/x-ndjson");
         httpd_resp_set_hdr(r,"Content-Disposition","attachment; filename=trial.ndjson");
         char buffer[1024]; size_t n; esp_err_t result=ESP_OK;
         while((n=std::fread(buffer,1,sizeof(buffer),file))>0) if((result=httpd_resp_send_chunk(r,buffer,n))!=ESP_OK) break;
         const bool bad=std::ferror(file); std::fclose(file);
+        if(result==ESP_OK && !bad && export_schema==2 && committed)
+            result=httpd_resp_send_chunk(r,"{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n",sizeof("{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n")-1);
         if(result!=ESP_OK || bad) return ESP_FAIL;
         return httpd_resp_send_chunk(r,nullptr,0);
     }
@@ -151,12 +168,23 @@ static esp_err_t get(httpd_req_t* r) {
     if(!std::strcmp(r->uri,"/api/status")) {
         cJSON* j=cJSON_CreateObject();
         cJSON_AddStringToObject(j,"version",esp_app_get_description()->version);
+        cJSON_AddNumberToObject(j,"api_schema",2);
         cJSON_AddStringToObject(j,"source",hardware_source_name);
         cJSON_AddNumberToObject(j,"uptime_s",esp_timer_get_time()/1e6);
         cJSON_AddNumberToObject(j,"free_heap",esp_get_free_heap_size());
         cJSON_AddNumberToObject(j,"min_heap",esp_get_minimum_free_heap_size());
         cJSON_AddNumberToObject(j,"hue",app->walk.hue()); cJSON_AddNumberToObject(j,"target_hue",app->walk.target());
         const auto now=esp_timer_get_time();
+        cJSON* walk=cJSON_CreateObject();
+        cJSON_AddNumberToObject(walk,"elapsed_us",now-app->walk_started_us);
+        cJSON_AddNumberToObject(walk,"reset_count",static_cast<double>(app->walk_reset_count));
+        cJSON_AddNumberToObject(walk,"last_reset_us",static_cast<double>(app->last_walk_reset_us));
+        cJSON_AddStringToObject(walk,"last_reset_reason",app->last_walk_reset_reason);
+        cJSON_AddStringToObject(walk,"last_reset_id",app->last_walk_reset_id);
+        char boot_id[9]; std::snprintf(boot_id,sizeof(boot_id),"%08" PRIx32,app->rng.boot_id);
+        cJSON_AddStringToObject(walk,"boot_id",boot_id);
+        cJSON_AddStringToObject(walk,"settings_save_semantics","preserve; explicit /api/walk/restart resets");
+        cJSON_AddItemToObject(j,"walk",walk);
         cJSON_AddItemToObject(j,"color",color_json(app->color,now));
         cJSON_AddItemToObject(j,"calibration",calibration_json(app->calibration,app->settings,now));
         cJSON_AddItemToObject(j,"rng",rng_json(app->rng,app->walk,app->settings,app->health,app->last_word,entropy_ready_checked(),now));
@@ -185,9 +213,29 @@ static esp_err_t post(httpd_req_t* r) {
             if(!app->session.active() && !app->calibration.active() &&
                !cJSON_HasObjectItem(j,"channel_order_confirmed") && patch_settings(j,next)) {
                 if (next.rgb_order!=app->settings.rgb_order) next.channel_order_confirmed=false;
-                if (save_settings(next)) { app->settings=next; ++app->revision; ok=true; }
+                if (save_settings(next)) {
+                    const auto before=app->settings;
+                    const auto applied=apply_settings_preserving_walk(app->walk,before,next,true);
+                    if (applied.committed_pending) app->rng.commit(applied.commit,app->health.words,now);
+                    if (before.sample_hz!=next.sample_hz || before.accumulation_ms!=next.accumulation_ms ||
+                        before.sensitivity!=next.sensitivity) ++app->sampling_revision;
+                    if (before.frame_hz!=next.frame_hz) ++app->frame_revision;
+                    if (before.mode!=next.mode) app->color_modes.reset(next.mode);
+                    app->settings=next; ++app->revision; ok=true;
+                }
             }
             error="Settings must be in range; stop trial/calibration first; confirmation is workflow-only; storage must be writable";
+        } else if(!std::strcmp(r->uri,"/api/walk/restart")) {
+            const auto* request=cJSON_GetObjectItemCaseSensitive(j,"request_id");
+            if (cJSON_IsString(request) && std::strlen(request->valuestring)==32 &&
+                std::strspn(request->valuestring,"0123456789abcdefABCDEF")==32) {
+                if (app->reset_requests.contains(request->valuestring)) ok=true;
+                else if (!app->session.active() && !app->calibration.active()) {
+                    app->reset_walk(app->settings.starting_hue,"user_restart",now,request->valuestring);
+                    ++app->revision; ok=true;
+                }
+            }
+            error="Restart requires a fresh 32-hex request_id and no active trial or calibration";
         } else if(!std::strcmp(r->uri,"/api/calibration/start")) {
             if (!app->session.active() && !app->health.failed() && entropy_ready() && app->led_ok)
                 ok=app->calibration.start(app->settings.rgb_order,now);
@@ -213,8 +261,10 @@ static esp_err_t post(httpd_req_t* r) {
             error="Refresh status before cancelling this calibration run";
         } else if(!std::strcmp(r->uri,"/api/session/start")) {
             if(!app->calibration.active() && !app->health.failed() && entropy_ready() && app->led_ok) {
-                ok=app->session.start(j,app->settings,hardware_source_name,app->settings.starting_hue);
-                if(ok) ++app->revision;
+                ok=app->session.start(j,app->settings,hardware_source_name,app->settings.starting_hue,
+                                      app->health.state(),app->provenance,app->provenance_valid,app->rng.boot_id,
+                                      app->walk_reset_count+1);
+                if(ok) { app->reset_walk(app->settings.starting_hue,"trial_start",now); ++app->revision; }
             }
             error="Export and clear previous trial; provide condition, direction, protocol, samples and client_utc; RNG must be healthy";
         } else if(!std::strcmp(r->uri,"/api/session/stop")) { app->session.stop("user_stopped"); ok=true;

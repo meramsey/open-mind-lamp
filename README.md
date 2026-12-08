@@ -37,31 +37,41 @@ packager; no release download has been published.
 
 ## Experiment and physical-check checklist
 
-- Current data and analyses are exploratory; a file's source label is not proof
-  of physical origin or an intention effect. Lock a protocol and allocation
-  before confirmatory acquisition; see [experiment guidance](docs/experiments.md).
+- Ordinary lamp sessions and fixed-color scores are exploratory; file labels are
+  not source authentication. The host CLI can create a validated paired-block
+  bit-study bundle, then the browser can load its assigned request. External
+  registration is still needed; Duo/Color Outcome are not in that confirmatory
+  workflow. See the [study workflow](docs/study-workflow.md).
 - Records are saved on the lamp until exported. Verify the export before any
   explicit clear. A failed integrity check means do not treat the trial as
   confirmatory; retain it and investigate.
-- Recompute downloaded records with `python3 analysis/src/analyze.py trial.ndjson`.
+- Recompute a single export with `python3 analysis/src/analyze.py trial.ndjson`;
+  verify/recompute a locked bundle with its archived
+  `source/analysis/src/study.py verify-bundle .` command.
 - Physical AP/recovery, fault retention, full-length export, interruption,
   current/temperature and calibrated optical checks remain to be performed.
-  Duo is unassembled; its enclosure does not provide board pairing/telemetry.
+  Solo is provisionally assembled and powered; final screws are pending. Duo is
+  unassembled; Duo board pairing/telemetry is not implemented. Enclosure
+  availability does not imply software or physical pairing.
 
 ## Features
 
 - 64 LEDs as one ambient light; random walk, breathing, pixel, calibration,
-  RNG activity and experiment status modes.
+  RNG activity, experiment status, and versioned White-to-Color/Rainbow palette modes.
 - Separate sampling, accumulation and animation clocks; bounded brightness.
 - Hardware entropy only with active Wi-Fi and power saving disabled; latching
   basic health alarms. Test-only deterministic generator is never user-selectable.
 - Unique WPA2 AP credentials and independent admin token, provisioned over USB.
   Optional home Wi-Fi, unique mDNS hostname and always-available recovery AP.
 - Persistent settings; fixed-length baseline/control/intention trials; raw 32-bit
-  word exports with timing, source, protocol, configuration and completion reason.
+  word exports with schema-versioned provenance, continuous-health state,
+  acquisition-fault accounting and conservative file finalization.
 - Offline audit, binomial tails, Wilson intervals, CSV/raw conversion and
   exploratory control comparisons using Python's standard library.
 - Responsive dark/light UI, entirely embedded in firmware.
+- Optional fixed-budget eight-way color outcome sessions log every scheduled
+  hit/miss/interruption separately from bit-count outcomes. See [palette modes
+  and color scoring](docs/color-modes.md).
 - Final-command RGB snapshots shared by RMT and API, with target/smoothed hue
   labels, frame age and explicit optical limitations.
 - Guided RGB/GRB identification and seven-color user confirmation at 2% PWM;
@@ -93,6 +103,7 @@ is expected; choose to stay connected. The lamp continues when the browser close
 
 [Full getting started guide](docs/getting-started.md) · [Hardware](docs/hardware.md) ·
 [Architecture](docs/architecture.md) · [Experiments](docs/experiments.md) ·
+[Study bundle workflow](docs/study-workflow.md) · [Palette modes](docs/color-modes.md) ·
 [Statistics](docs/statistics.md) · [API](docs/api.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ## Analyze a downloaded trial

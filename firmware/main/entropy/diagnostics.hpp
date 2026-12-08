@@ -32,11 +32,11 @@ struct RngDiagnostics {
         TraceEvent e; e.kind=TraceKind::Reset; e.at_us=now; e.sample_id=samples;
         e.after=w.target(); add(e); reset_sequence=sequence;
     }
-    void sample(const Walk& w,uint64_t samples,uint32_t word,bool healthy,int64_t now) {
-        sampled_at_us=now; last_applied=healthy;
+    void sample(const Walk& w,uint64_t samples,uint32_t word,bool healthy,bool applied,int64_t now) {
+        sampled_at_us=now; last_applied=applied;
         TraceEvent e; e.kind=TraceKind::Sample; e.at_us=now; e.sample_id=samples;
         e.window_id=w.window_id(); e.word=word; e.net=net_bits(word);
-        e.healthy=healthy; e.applied=healthy; add(e);
+        e.healthy=healthy; e.applied=healthy && applied; add(e);
     }
     void commit(const WalkCommit& c,uint64_t samples,int64_t now) {
         TraceEvent e; e.kind=TraceKind::Commit; e.at_us=now; e.sample_id=samples;

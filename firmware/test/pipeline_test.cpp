@@ -32,7 +32,7 @@ int main() {
     for(unsigned window=0;window<4;++window) {
         for(unsigned sample=0;sample<2;++sample) {
             assert(source.read(word)); assert(health.observe(word)); walk.sample(word);
-            now+=50000; d.sample(walk,health.words,word,true,now);
+            now+=50000; d.sample(walk,health.words,word,true,true,now);
         }
         const auto commit=walk.commit(s.sensitivity); d.commit(commit,health.words,++now);
         assert(commit.net==expected_net[window] && commit.samples==2);
@@ -59,7 +59,7 @@ int main() {
     assert(walk.commit(.5).net==0 && walk.target()==target);
     diagnostic_test::KnownSequence test_source; assert(!test_source.experimental());
     // Ring overwrite is explicit and reset drops previous settings' trace history.
-    for(unsigned i=0;i<200;++i) d.sample(walk,health.words,word,true,++now);
+    for(unsigned i=0;i<200;++i) d.sample(walk,health.words,word,true,true,++now);
     assert(d.oldest()==d.sequence-RngDiagnostics::capacity+1);
     d.reset(walk,health.words,++now); assert(d.oldest()==d.sequence);
     TraceSnapshot snapshot; snapshot.rng=d; snapshot.walk=walk; snapshot.settings=s;

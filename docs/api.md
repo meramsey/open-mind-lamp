@@ -1,4 +1,20 @@
-# Local HTTP API (schema 1)
+# Local HTTP API
+
+The API reports schema `2` in the `X-OML-API-Schema` response header and as
+`api_schema` in `/api/status`. Since this version, a successful ordinary
+`POST /api/settings` preserves the current walk; it never means “restart.” Use
+the explicit idempotent `POST /api/walk/restart` with a fresh 32-hex
+`request_id` when a walk reset is intended. Retries of a recent request within
+the same boot return success without resetting again. Trial start is a separate
+recorded reset boundary. Older clients that relied on settings-save side effects
+must call the restart route explicitly; the route is additive and trial/calibration
+locks still reject resets.
+
+```sh
+curl -H "Authorization: Bearer $OML_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"request_id":"0123456789abcdef0123456789abcdef"}' \
+  http://192.168.4.1/api/walk/restart
+```
 
 Base: `http://192.168.4.1` or the LAN IP / device's unique mDNS hostname.
 No Internet endpoints, CORS allowance or telemetry. Static assets are public;
@@ -130,24 +146,45 @@ curl -H "Authorization: Bearer $OML_TOKEN" -H 'Content-Type: application/json' \
 curl -H "Authorization: Bearer $OML_TOKEN" -H 'Content-Type: application/json' \
   -d '{"condition":"control","direction":"high","protocol":"protocol-1","samples":1200,"client_utc":"2026-10-15T12:00:00Z"}' \
   http://192.168.4.1/api/session/start
+curl -H "Authorization: Bearer $OML_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"condition":"intention","direction":"high","protocol":"color-protocol-1","samples":256,"client_utc":"2026-12-08T12:00:00Z","color_outcome":{"schema":"fixed-eight-way-color-v1","blocks":8,"words_per_block":32,"target_index":7,"palette_version":"open-mind-lamp-palette-v1","mapping":"word-low-3-bits-v1","sidedness":"greater"}}' \
+  http://192.168.4.1/api/session/start
 ```
+
+The second request requires visual mode 9 already applied. Its fixed budget is
+`blocks * words_per_block` acquisition attempts (32–4096). The first attempt of
+each block's fixed budget supplies one palette index; rejected choice attempts
+are retained as misses, not replaced. Choice events are separate from raw-word
+samples and decorative activation uses only the other attempt slots. Predeclare
+the target/index/win direction outside the lamp and use the offline schema-2 color
+score; a protocol label alone does not lock or authenticate a study plan.
 
 Use environment variables/private files for secrets rather than placing literal
 tokens in shared scripts/logs. The API uses HTTP, so use only trusted local links.
 
 ## Export format
 
-NDJSON consists of exactly one `header`, zero or more `sample` objects and an
-optional `footer` if the session closed successfully. A sample looks like:
+New recordings are schema 2 NDJSON: one `header`, ordered `sample`/`event` records,
+a `footer`, and a terminal export `finalization` record only when the firmware
+successfully wrote/synced the footer, closed the file and renamed the staged file
+to its committed name. Legacy schema-1 retained files are exported unchanged and
+are never silently upgraded.
 
 ```json
 {"type":"sample","i":0,"t_us":1240,"word":2863311530,"late_us":0,"healthy":true}
 ```
 
-`word` is the raw unsigned 32-bit RNG output, without conditioning. `t_us` is
-relative to the header's device monotonic `start_us`; it is not wall-clock time.
-`late_us` is lateness relative to the sample scheduler's planned slot. The first
+`word` is the unmodified SDK RNG word returned by the application; it is not a
+direct measurement of raw physical noise. `t_us` is elapsed session-monotonic
+microseconds; header `start_us` is an absolute device monotonic timestamp. They
+have different origins and must not be ordered against each other. `late_us` is
+lateness relative to the sample scheduler's planned slot. The first
 sample follows the HTTP start request after scheduling resumes. The analyzer
-verifies footer counts against raw data. Download after stop; streaming a changing
-file is intentionally unsupported. Reboot-retained status provides export
-availability; metadata and counts should be read from the file, not zeroed RAM.
+replays the exact recorded initial health state and reconciles counters. A
+rejected read is a durable event, does not create a sample, and permanently marks
+that session's fixed-N integrity as failed even if later readings resume.
+Download after stop; streaming a changing file is intentionally unsupported.
+Committed records use a close-then-rename protocol; `.part` files remain
+available for diagnosis but export without a committed marker and cannot qualify
+as clean completions. This is conservative finalization, not an absolute guarantee
+of power-loss atomicity.

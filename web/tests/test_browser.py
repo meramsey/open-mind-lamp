@@ -10,6 +10,7 @@ import threading
 import unittest
 import subprocess
 import copy
+import tempfile
 from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,8 @@ def calibration_state():
 def device_state(color):
     return dict(version='0.2.0', source='esp32s3-hwrng-rf-no-sleep', uptime_s=10,
                 free_heap=100000, min_heap=99000, hue=73, target_hue=82,
+                walk=dict(elapsed_us=1_000_000, reset_count=1, last_reset_us=0,
+                          last_reset_reason='boot', boot_id='0123abcd'),
                 rng_words=200, rng_ones=3200, missed_slots=0, rng_failed=False, led_ok=True,
                 color=copy.deepcopy(color), calibration=calibration_state(),
                 network=dict(ap_ssid='OpenMindLamp-test', ap_ip='192.168.4.1',
@@ -98,7 +101,7 @@ class BrowserTests(unittest.TestCase):
                         expect(page.locator('body')).to_have_class('light')
                         page.locator('[name=sensitivity]').fill('0.4')
                         page.locator('#controls button').click()
-                        expect(page.locator('#notice')).to_contain_text('Settings saved')
+                        expect(page.locator('#notice')).to_contain_text('walk was preserved')
                         self.assertEqual(settings['sensitivity'], .4)
                         self.assertIs(settings['enabled'], True)
                         page.locator('[name=protocol]').fill('Predeclared protocol 1')
@@ -147,6 +150,118 @@ class BrowserTests(unittest.TestCase):
                     self.assertFalse(any('/api/rng/trace' in url for _, url in requests))
                     browser.close()
 
+    def test_apply_settings_preserves_walk_and_explicit_restart_is_distinct(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            state=device_state(self.frames[5]); settings=dict(SETTINGS); restart_ids=set(); writes=[]
+            def route_api(route):
+                req=route.request
+                if req.headers.get('authorization') != f'Bearer {TOKEN}':
+                    return route.fulfill(status=401,json=dict(error='Invalid token'))
+                path=req.url.split('/api/')[1]
+                if req.method=='GET':
+                    if path=='status': return route.fulfill(json=state)
+                    if path=='settings': return route.fulfill(json=settings)
+                data=req.post_data_json; writes.append((path,data))
+                if path=='settings': settings.update(data)
+                if path=='walk/restart' and data['request_id'] not in restart_ids:
+                    restart_ids.add(data['request_id']); state['hue']=settings['starting_hue']
+                    state['target_hue']=settings['starting_hue']
+                    state['walk'].update(reset_count=state['walk']['reset_count']+1,
+                                         last_reset_reason='user_restart')
+                route.fulfill(json=dict(ok=True))
+            page.route('**/api/**',route_api); page.goto(self.url)
+            page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
+            expect(page.locator('#login')).to_be_hidden()
+            original_count=state['walk']['reset_count']; original_target=state['target_hue']
+            page.locator('[name=brightness]').fill('0.05'); page.locator('#controls button').click()
+            expect(page.locator('#notice')).to_contain_text('walk was preserved')
+            self.assertEqual(state['walk']['reset_count'],original_count)
+            self.assertEqual(state['target_hue'],original_target)
+            page.locator('#restart-walk').click()
+            expect(page.locator('#notice')).to_contain_text('explicitly restarted')
+            self.assertEqual(state['walk']['reset_count'],original_count+1)
+            self.assertEqual(state['walk']['last_reset_reason'],'user_restart')
+            self.assertEqual(len(restart_ids),1)
+            self.assertEqual(len([w for w in writes if w[0]=='settings']),1)
+            self.assertEqual(len([w for w in writes if w[0]=='walk/restart']),1)
+            self.assertEqual(len(writes[-1][1]['request_id']),32)
+            browser.close()
+
+    def test_locked_study_request_is_loaded_and_submitted_without_assignment_edits(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            state=device_state(self.frames[5]); settings=dict(SETTINGS); writes=[]
+            def route_api(route):
+                request=route.request
+                if request.headers.get('authorization') != f'Bearer {TOKEN}':
+                    return route.fulfill(status=401,json=dict(error='Invalid token'))
+                path=request.url.split('/api/')[1]
+                if request.method=='GET':
+                    if path=='status': return route.fulfill(json=state)
+                    if path=='settings': return route.fulfill(json=settings)
+                data=request.post_data_json; writes.append((path,data))
+                if path=='session/start':
+                    state['session'].update(active=True,id='study-session',reason='running',planned=data['samples'])
+                route.fulfill(json=dict(ok=True))
+            request_data={'condition':'intention','direction':'low','protocol':'preregistered-protocol-7',
+                'samples':1200,'client_utc':'2026-12-08T12:00:00Z',
+                'study':{'status':'locked_confirmatory','study_id':'study-seven','plan_sha256':'a'*64,
+                         'allocation_id':'B0001-S2','allocation_sha256':'b'*64}}
+            with tempfile.TemporaryDirectory() as tmp:
+                path=Path(tmp)/'request.json'; path.write_text(json.dumps(request_data))
+                page.route('**/api/**',route_api); page.goto(self.url)
+                page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
+                page.locator('#study-request-file').set_input_files(str(path))
+                expect(page.locator('#study-request-state')).to_contain_text('B0001-S2')
+                expect(page.locator('[name=condition]')).to_be_disabled()
+                expect(page.locator('[name=direction]')).to_be_disabled()
+                page.locator('#trial button').click()
+                expect(page.locator('#session')).to_contain_text('study-session')
+                sent=[data for route,data in writes if route=='session/start']
+                self.assertEqual(len(sent),1)
+                self.assertEqual(sent[0]['condition'],'intention')
+                self.assertEqual(sent[0]['direction'],'low')
+                self.assertEqual(sent[0]['samples'],1200)
+                self.assertEqual(sent[0]['study']['allocation_id'],'B0001-S2')
+                self.assertEqual(sent[0]['protocol'],'preregistered-protocol-7')
+            browser.close()
+
+    def test_fixed_color_session_has_predeclared_fixed_block_budget(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            state=device_state(self.frames[5]); settings=dict(SETTINGS); writes=[]
+            def route_api(route):
+                request=route.request
+                if request.headers.get('authorization')!=f'Bearer {TOKEN}':
+                    return route.fulfill(status=401,json=dict(error='Invalid token'))
+                path=request.url.split('/api/')[1]
+                if request.method=='GET':
+                    if path=='status': return route.fulfill(json=state)
+                    if path=='settings': return route.fulfill(json=settings)
+                data=request.post_data_json; writes.append((path,data))
+                if path=='settings': settings.update(data)
+                if path=='session/start': state['session'].update(active=True,id='color-session',reason='running',planned=data['samples'])
+                route.fulfill(json=dict(ok=True))
+            page.route('**/api/**',route_api); page.goto(self.url)
+            page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
+            expect(page.locator('#notice')).to_contain_text('Connected locally')
+            page.locator('[name=mode]').select_option('9'); page.locator('#controls button').click()
+            expect(page.locator('#notice')).to_contain_text('walk was preserved')
+            self.assertEqual(page.locator('[name=mode]').input_value(),'9')
+            page.locator('[name=condition]').select_option('baseline')
+            page.locator('[name=protocol]').fill('predeclared color protocol')
+            page.locator('#trial details summary').click()
+            page.locator('#color-blocks').fill('2'); page.locator('#color-words-per-block').fill('16')
+            page.locator('#color-target').select_option('7')
+            page.locator('#trial button').click()
+            starts=[data for path,data in writes if path=='session/start']
+            self.assertEqual(len(starts),1); self.assertEqual(starts[0]['samples'],32)
+            self.assertEqual(starts[0]['color_outcome']['blocks'],2)
+            self.assertEqual(starts[0]['color_outcome']['words_per_block'],16)
+            self.assertEqual(starts[0]['color_outcome']['target_index'],7)
+            browser.close()
+
     def test_production_color_json_matches_browser_and_animated_snapshots(self):
         with sync_playwright() as p:
             for engine, width in ((p.chromium, 390), (p.firefox, 1280)):
@@ -168,7 +283,7 @@ class BrowserTests(unittest.TestCase):
                         state['color'] = copy.deepcopy(frame)
                         # User-triggered refresh; background interval stays at 1500 ms.
                         page.locator('#controls button').click()
-                        expect(page.locator('#notice')).to_contain_text('Settings saved')
+                        expect(page.locator('#notice')).to_contain_text('walk was preserved')
                         if frame['valid']:
                             expected = 'rgb(' + ', '.join(str(c) for c in frame['commanded_rgb']) + ')'
                             expect(page.locator('#orb')).to_have_css('background-color', expected)

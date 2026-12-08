@@ -15,10 +15,9 @@
 - Native C++ invariants passed with UndefinedBehaviorSanitizer: hue wrapping,
   frame-independent smoothing/targets, raw bit accounting, brightness cap,
   deterministic repeatability and health-alarm behavior over 100000 words.
-- Eight Python analysis tests passed: exact combinatorial reference comparisons,
-  tails, count/timing/type integrity, early/interrupted/test-source eligibility,
-  truncated-file recovery, duplicate keys and control comparison.
-- Chromium and Firefox integration workflows passed at 390 px and 1280 px:
+- The original eight-test Python analysis suite passed at the 0.2.1 checkpoint;
+  the continuation has a separate expanded suite, recorded below.
+- The initial Chromium and Firefox integration workflows passed at 390 px and 1280 px:
   login, dashboard, theme, settings, experiment start/locking/stop, download,
   clear and logout; no external requests or JS errors. Device API was mocked.
 - Shell scripts checked by ShellCheck. Local build and candidate packaging are
@@ -43,6 +42,79 @@
   diagnostics coverage. It has not been flashed by this task; an actual bounded
   hardware trace still requires authorized deployment and the procedure in
   [rng-validation.md](rng-validation.md).
+- PR #1 continuation reproduced three review defects with the supplied synthetic
+  evidence at the pinned b0cdf56 sources. The corrected analyzer now treats
+  schema-1 balance-window alignment as unknown, permits a separate labeled
+  exploratory comparison without changing confirmatory eligibility, and validates
+  complete settings/header values. Schema 2 records health initial/reset state,
+  build identity, session acquisition faults and close-then-rename finalization.
+- Native tests now exercise settings-versus-restart walk behavior, durable
+  completion state failures, and the production `Session` writer with a synthetic
+  rejected-read → status poll → recovered read → complete file round-trip. The
+  independent parser verifies the serialized output. Synthetic data are explicitly
+  marked and cannot be represented as genuine production observations.
+- Schema-2 completion is staged as `.part`; footer write/sync, close and rename are
+  all required before the export API marks it committed. The session partition is
+  preflighted; incomplete files remain available and block new sessions.
+- The CMake 4.5.1 regression was reproduced against the pinned cJSON commit and
+  fixed with a scoped CMake 4.x policy-minimum override. Isolated CMake 4.5.1
+  configure/build and all four native tests then passed.
+- The host `analysis/src/study.py` tool validates plans, creates a balanced,
+  seed-committed paired-block allocation, writes an append-only hash-chained
+  attempt ledger, produces one-time browser request JSON, verifies saved schema-2
+  exports, and computes paired direction-adjusted randomization results. The
+  dashboard can load a CLI-validated assignment request; it does not authenticate
+  registration. A complete synthetic bundle is tested separately from experiment
+  data.
+- The C++ health alignment harness compiled with UBSan uses the real firmware
+  `Health` implementation. For the supplied synthetic pre/trial/post sequence it
+  confirms the recorded session is healthy; the corrected schema-1 reader reports
+  unknown balance-window phase rather than a false contradiction or inferred pass.
+- Versioned White-to-Color/Rainbow state and fixed-block color events have host
+  state/replay and browser request-path coverage. Fixed color scoring is separate
+  from the bit statistic; it remains nonconfirmatory without the locked color-study
+  workflow/registration.
+- The fixed color protocol records and independently replays every block choice,
+  rejected/missed attempt, target hit, interruption and footer count. Exact
+  binomial math is separate from bit-level stats. It is not integrated into the
+  paired-block study CLI, so this is not confirmatory study-level color analysis.
+- The user reports Solo provisionally assembled and powered successfully; final
+  screws are pending. Duo remains unbuilt. See the maintained
+  [apparatus record](../hardware/enclosures/apparatus_manifest.json).
+
+## Continuation branch verification (2026-12-08)
+
+- `./tools/test.sh`: 4 native CTest targets passed (UBSan enabled) and 38 Python
+  tests passed, including the supplied health-window counterexample reproduced
+  against the real C++ `Health` class, schema-1/2 replay, the production `Session`
+  writer/fault injection, study-ledger and synthetic bundle reruns.
+- `./tools/test-web.sh`: 8 Chromium/Firefox desktop/mobile-layout workflows passed,
+  including settings preservation, explicit reset, locked request loading and
+  fixed-color budget submission. These mock device HTTP; they are not firmware
+  HTTP integration or Android OS Wi-Fi qualification.
+- `shellcheck -x -P "$PWD/tools" "$PWD"/tools/*.sh` and `git diff --check` passed.
+- Isolated fresh build directories using CMake 4.5.1 and 3.31.10 each configured,
+  built and passed all four native tests against the pinned cJSON checkout. The
+  CMake 4.5.1 old-policy failure was separately reproduced before the scoped
+  policy-version compatibility fix.
+- ESP-IDF 6.1 commit `fff9895c82d744c7237be8847347bdd1b07c6643`, Python 3.12.3,
+  and IDF tools installed under `/home/mike/.espressif` built the firmware. The
+  development image is not a release artifact and has not been flashed.
+- The offline study-bundle test reruns only synthetic fixture data. No genuine
+  experiment bundle has been independently reproduced by a second analyst; no
+  scientific effect or external preregistration is claimed.
+- Duo telemetry is not implemented. The second board remains unassembled; host
+  protocol/pairing/loss-reconnect tests and all real Duo tests remain outstanding.
+
+## Current read-only lamp observation (firmware 0.2.1)
+
+The user reported screenshots 74 seconds apart: uptime 4702→4776 s, accepted RNG
+words 94025→95497 (+1472, about 19.89/s), target hue 86.4°→12.4°, rendered hue
+110.7°→12.1°, commanded RGB `[1,32,0]`→`[32,1,0]`, successful transmissions and
+zero rejected reads/health alarms in both snapshots. This supports an advancing
+walk and a reachable red command in that interval. It does not reconstruct the
+earlier history, measure emitted light or establish physical entropy or an
+intention effect. PR changes have not been flashed.
 
 Host tests do not establish that the physical hardware has passed acceptance.
 For color checkpoint `96d9df0`, both GitHub workflows completed successfully:

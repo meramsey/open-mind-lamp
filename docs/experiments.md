@@ -32,31 +32,60 @@ randomness. An unusual statistic is not an established mechanism or causal resul
 3. Choose `baseline`, `control` or `intention`; predeclare more one-bits (`high`)
    or fewer (`low`). Enter a protocol/preregistration identifier (1–160 characters).
 4. Set 32–4096 words. At default 20 words/s, 1200 words is approximately one minute,
-   4096 words approximately 205 seconds. Every word is 32 measured bits.
+    4096 words approximately 205 seconds. Each raw SDK word contains 32 bits;
+    these are application-returned SDK outputs, not direct physical-noise readings.
 5. Start. The browser may close; firmware stops on the planned word count.
-   Settings are locked. A new session restarts the walk from configured starting hue.
+   Settings are locked. Starting a trial explicitly resets the walk to its
+   recorded starting hue; the continuous RNG health monitor is not reset.
 6. Download the raw trial. Run the offline audit and save its SHA-256 alongside
    the unmodified file. Copy it to independent storage before clearing the lamp.
 7. Collect all preregistered sessions including negative/null results. Do not
    discard “bad looking” runs. Record technical failures and early stops separately.
 
-Condition is explicitly chosen and visible; this UI does not implement blinding
-or randomized allocation. For a controlled study, generate and archive a balanced
-randomized schedule independently, conceal allocation as appropriate, and keep an
-external experiment log. Raw source selection is fixed to hardware in production.
+The ordinary form's condition is explicitly chosen and visible; it does not
+implement blinding or allocation. The separate host study CLI supports a narrow
+paired, direction-blocked bit-outcome allocation and the browser can load one
+assigned request. This is not public preregistration or participant blinding;
+keep the allocation private when concealment is needed and register the protocol
+externally. Duo and fixed-color study-level randomization are not integrated.
+Raw source selection is fixed to hardware in production.
+
+Ordinary settings changes outside a trial preserve the live walk. A change to
+sensitivity/sample rate/accumulation first commits pending words using the old
+setting, then begins the new sampling schedule; other display adjustments do not
+discard pending walk history. Explicit Restart walk resets only the walk, is
+unavailable during a trial/calibration, and records a bounded idempotency key,
+boot ID, reset count/reason and monotonic elapsed time. Changing the configured
+starting hue affects future restarts and does not reset the current walk. Boot
+and trial initialization have separate reset reasons.
 
 ## What is recorded
 
-One header includes schema, unique ID, firmware/IDF versions, source and entropy
-configuration, algorithm version, all lamp settings, initial hue, intended word
-count, condition/direction, protocol string, device monotonic start time and
-client-supplied UTC. Client UTC is unverified; no NTP/server is required.
+New exports use schema 2. The header preserves schema 1's complete settings and
+raw-word contract, plus source commit/dirty flag, firmware image hash (with the
+recorded hash-prefix length), SDK commit, dependency/config hashes, pseudonymous
+device ID, boot ID, observed model/PCB marking, initial walk state, and the
+continuous health algorithm's exact run/window state. Client UTC remains
+unverified; acquisition times are monotonic. The study section explicitly says
+`exploratory_unplanned` until a validated external plan/allocation workflow exists.
+The API also reads legacy schema-1 files without silently upgrading them.
 
-Each raw-word record includes sequential index, relative microsecond time,
-unsigned word, scheduler lateness and continuous health status. Footer records
-count, one-bit count and reason (`completed`, `user_stopped`, `health_failure`,
-`entropy_unavailable`, `storage_error`, `led_failure`, `network_recovery`). A missing
-footer means interrupted; it is never silently inferred as completed.
+Each raw-word record includes sequential index, elapsed session microseconds,
+unsigned SDK word, scheduler lateness, missed slots and replayed health result.
+Acquisition-rejected, source-unready and recovered events preserve sequence and
+session counters; recovery never clears an earlier fault. The fixed-N reader
+keeps such records descriptive-only. Footer records counts, fault history and
+stop reason. Files are first written as `.part`; only after footer write/sync,
+close and rename do they become committed. The export endpoint appends an explicit
+finalization marker only for committed schema-2 files. Partial files are retained
+but cannot be mistaken for clean completions. This ordering reduces ambiguity; it
+does not promise absolute power-loss atomicity or filesystem durability beyond
+the storage stack's guarantees.
+
+Schema 2 is raw-bit replay only. It does not record every jitter-dependent
+accumulation/render/transmission event, so it cannot promise pixel-exact display
+reconstruction. Missing/failed display transmissions remain a physical/display
+validation issue, not an assumption of exact replay.
 
 Browser color is illustrative, not calibrated colorimetry. Raw words and bit
 counts are the primary measurements, not screenshots, hue alone, or visual impressions.

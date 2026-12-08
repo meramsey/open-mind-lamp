@@ -15,7 +15,8 @@
    if a real trial is active → **healthy words only** → `Walk::sample()`.
 4. `Walk::sample()`: `net = 2*popcount(word)-32`, added to the current accumulator.
    `Walk::commit()` alone changes the target to `wrap(before+sensitivity*net)`.
-   Empty/zero-net windows do not move the target. A settings/trial reset is explicit.
+   Empty/zero-net windows do not move the target. Ordinary settings changes preserve
+   the walk; only explicit restart, boot, or trial initialization resets it.
 5. `Walk::render()`: shortest-path exponential smoothing toward that target using
    elapsed frame time. It returns the actual before/target/dt/tau/after inputs.
 6. `color_frame()` selects the active mode, HSV, one gamma transform, brightness,

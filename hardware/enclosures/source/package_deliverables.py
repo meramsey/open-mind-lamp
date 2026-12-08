@@ -73,7 +73,7 @@ def inventory(root: Path) -> list[Path]:
     declared_stl = validate_evidence(root)
     manifest = json.loads((root / "manifest.json").read_text())
     allowed = ["LICENSE.txt", "manifest.json", "cad_validation.json", "mesh_validation.json",
-               "import_provenance.json", "physical_status.json", "regeneration_validation.json", "imported_SHA256SUMS.txt", "README.md", "PRINT_ORDER.md",
+               "import_provenance.json", "physical_status.json", "apparatus_manifest.json", "regeneration_validation.json", "imported_SHA256SUMS.txt", "README.md", "PRINT_ORDER.md",
                "BOM.md", "VALIDATION.md", "START_HERE.txt", "docs/README.md",
                "docs/PRINT_AND_ASSEMBLY.pdf", "previews/hero.png", "previews/exploded.png",
                "previews/routing.png", "previews/render_notes.txt"]

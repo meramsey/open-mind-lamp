@@ -4,6 +4,12 @@ let token = sessionStorage.getItem('oml-token') || '';
 let current = null;
 let pollPromise = null, epoch = 0, calibrationBusy = false, calibrationKey = '';
 let colorReceivedAt = 0, colorTransitMs = 0;
+let restartRequestCounter = 0;
+let restartBusy = false;
+let lockedStudyRequest = null;
+function lockAssignmentFields(locked) {
+  for (const name of ['condition','direction','protocol','samples']) $('trial').elements.namedItem(name).disabled = locked;
+}
 function notice(message, error = false) {
   $('notice').textContent = message;
   $('notice').classList.toggle('error', error);
@@ -76,6 +82,11 @@ function showState(state) {
     'RF entropy condition': state.network.rf_entropy_ready ? 'Active, no power save' : 'Unavailable',
     'Missed sample slots': state.missed_slots, 'Free heap': `${state.free_heap} bytes`
   };
+  if (state.walk) {
+    entries['Walk elapsed (this boot/reset)'] = `${(state.walk.elapsed_us / 1e6).toFixed(1)} s`;
+    entries['Walk resets / last reason'] = `${state.walk.reset_count} · ${state.walk.last_reset_reason}`;
+    entries['Boot identifier'] = state.walk.boot_id;
+  }
   $('diagnostics').replaceChildren(...Object.entries(entries).flatMap(([key, value]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = key; dd.textContent = value; return [dt, dd];
@@ -83,7 +94,8 @@ function showState(state) {
   const rng = state.rng;
   if (rng) {
     const modes = ['Fixed ambient', 'Random Walk', 'Walk + timed breathing brightness',
-      'Walk + single pixel', 'Fixed manual calibration', 'Walk + RNG activity mask', 'Fixed experiment status'];
+      'Walk + single pixel', 'Fixed manual calibration', 'Walk + RNG activity mask', 'Fixed experiment status',
+      'White-to-Color v1', 'Rainbow v1', 'Fixed-N eight-way color outcome'];
     $('rng-mode').textContent = state.calibration.active ? 'Guided calibration overrides the walk display.' :
       `${modes[color.mode]}${!color.lit_pixels ? ' · output is black' : ''}. Use Random Walk (mode 1), LEDs enabled, for the live causality test.`;
     const values = {
@@ -109,8 +121,13 @@ function showState(state) {
     }));
   } else $('rng-mode').textContent = 'Live RNG diagnostics require firmware 0.2.1 or later.';
   const s = state.session;
-  $('session').textContent = `${s.reason} · ${s.count} / ${s.planned} words${s.id ? ` · ${s.id}` : ''}`;
+  const integrity = s.acquisition_fault ? ` · INTEGRITY FAULT: ${s.rejected_reads} rejected reads, ${s.missed_slots} missed slots${s.acquisition_recovered ? ' · source recovered; fault remains latched' : ''}` : '';
+  const finalization = s.schema === 2 && !s.committed && s.available ? ' · incomplete finalization; retain for diagnosis' : '';
+  const progress=s.color_outcome?`${s.attempts} / ${s.planned} scheduled attempts`:`${s.count} / ${s.planned} words`;
+  const colorProgress=s.color_outcome?` · color choices ${s.color_choices_recorded}/${s.color_choices_scheduled}, ${s.color_choices_missed} missed, ${s.color_hits} hits`:'';
+  $('session').textContent = `${s.reason} · ${progress}${s.id ? ` · ${s.id}` : ''}${colorProgress}${integrity}${finalization}`;
   $('lamp-fields').disabled = s.active || state.calibration.active;
+  $('restart-walk').disabled = s.active || state.calibration.active || !state.walk;
   $('trial-fields').disabled = s.active || state.calibration.active || s.available || state.rng_failed || !s.storage_ready;
   for (const e of $('wifi').elements) e.disabled = s.active || state.calibration.active;
   $('recover').disabled = s.active || state.calibration.active;
@@ -145,11 +162,72 @@ $('auth').addEventListener('submit', run(async () => {
 $('controls').addEventListener('submit', run(async () => {
   const data = {};
   for (const e of $('controls').elements) if (e.name) data[e.name] = e.type === 'checkbox' ? e.checked : Number(e.value);
-  await change('settings', data); notice('Settings saved; walk restarted from starting hue.');
+  await change('settings', data); notice('Settings applied; the running walk was preserved.');
+}));
+$('restart-walk').addEventListener('click', run(async () => {
+  if (!current?.walk || current.session.active || current.calibration.active || restartBusy) return;
+  restartBusy=true; $('restart-walk').disabled=true;
+  try {
+    const now = Date.now().toString(16).padStart(12, '0').slice(-12);
+    // A request nonce only; this browser randomness is never an acquisition sample.
+    const random = Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
+    const sequence = (++restartRequestCounter).toString(16).padStart(6, '0').slice(-6);
+    const request_id = `${current.walk.boot_id}${now}${random}${sequence}`;
+    await change('walk/restart', { request_id });
+    notice('Walk explicitly restarted at the configured starting hue.');
+  } finally {
+    restartBusy=false;
+    $('restart-walk').disabled=!current?.walk || current.session.active || current.calibration.active;
+  }
 }));
 $('trial').addEventListener('submit', run(async () => {
-  const data = Object.fromEntries(new FormData($('trial'))); data.samples = Number(data.samples); data.client_utc = new Date().toISOString();
+  const data = lockedStudyRequest ? {...lockedStudyRequest} :
+    Object.fromEntries(new FormData($('trial')));
+  if (!lockedStudyRequest) data.samples = Number(data.samples);
+  const mode=Number($('controls').elements.namedItem('mode').value);
+  if (mode===9) {
+    if (lockedStudyRequest) throw new Error('The current locked-study plan format is for directional bit outcomes; use the separate exploratory color protocol.');
+    const blocks=Number($('color-blocks').value), words=Number($('color-words-per-block').value), total=blocks*words;
+    if (!Number.isInteger(blocks) || !Number.isInteger(words) || total<32 || total>4096)
+      throw new Error('Fixed color budget must be 32–4096 scheduled attempts.');
+    data.samples=total;
+    data.color_outcome={schema:'fixed-eight-way-color-v1',blocks,words_per_block:words,
+      target_index:Number($('color-target').value),palette_version:'open-mind-lamp-palette-v1',
+      mapping:'word-low-3-bits-v1',sidedness:$('color-sidedness').value};
+  } else if (data.color_outcome) throw new Error('Fixed color requests require visual mode 9.');
   await change('session/start', data); notice('Recording on the device. You may close this page.');
+  if (lockedStudyRequest) {
+    localStorage.setItem(`oml-study-slot-used:${lockedStudyRequest.study.study_id}:${lockedStudyRequest.study.allocation_id}`,'consumed');
+    lockedStudyRequest = null; $('study-request-file').value = ''; lockAssignmentFields(false);
+    $('study-request-state').textContent = 'Assigned request consumed for this session; the attempt remains in the host ledger.';
+  }
+}));
+$('study-request-file').addEventListener('change', run(async () => {
+  const file=$('study-request-file').files[0]; if (!file) return;
+  if (file.size>16384 || current?.session.active || current?.session.available)
+    throw new Error('Request too large or a saved/active trial must be handled first.');
+  const request=JSON.parse(await file.text());
+  const study=request.study;
+  const useKey=study ? `oml-study-slot-used:${study.study_id}:${study.allocation_id}` : '';
+  const requestKeys=['client_utc','condition','direction','protocol','samples','study'].sort();
+  const studyKeys=['allocation_id','allocation_sha256','plan_sha256','status','study_id'].sort();
+  if (!request || Object.keys(request).sort().join('|')!==requestKeys.join('|') ||
+      !study || Object.keys(study).sort().join('|')!==studyKeys.join('|') ||
+      !['control','intention'].includes(request.condition) || !['high','low'].includes(request.direction) ||
+      typeof request.protocol!=='string' || !request.protocol.length || request.protocol.length>160 || !Number.isInteger(request.samples) ||
+      request.samples<32 || request.samples>4096 || !study ||
+      !['locked_pilot','locked_confirmatory'].includes(study.status) ||
+      !/^[0-9a-f]{64}$/.test(study.plan_sha256) || !/^[0-9a-f]{64}$/.test(study.allocation_sha256) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(study.study_id) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(study.allocation_id) ||
+      localStorage.getItem(useKey)==='consumed')
+    throw new Error('Invalid study request. Generate one with the verified host study CLI.');
+  lockedStudyRequest=request;
+  for (const name of ['condition','direction','protocol','samples']) {
+    const element=$('trial').elements.namedItem(name); element.value=request[name]; element.disabled=true;
+  }
+  $('study-request-state').textContent=`Locked ${study.status} allocation ${study.allocation_id}; do not change the registered plan.`;
+  notice('Locked allocation request loaded. Full plan integrity is checked by the host bundle verifier.');
 }));
 $('stop').addEventListener('click', run(async () => { await change('session/stop', {}); notice('Trial stopped early and marked user_stopped.'); }));
 $('export').addEventListener('click', run(async () => {
@@ -187,6 +265,13 @@ $('logout').addEventListener('click', () => { token = ''; ++epoch; sessionStorag
 $('theme').addEventListener('click', () => { document.body.classList.toggle('light'); localStorage.setItem('oml-theme', document.body.classList.contains('light') ? 'light' : 'dark'); });
 document.body.classList.toggle('light', localStorage.getItem('oml-theme') === 'light');
 $('controls').addEventListener('input', updateOutputs); updateOutputs();
+function updateColorBudget() {
+  const blocks=Number($('color-blocks').value), words=Number($('color-words-per-block').value);
+  const total=blocks*words;
+  $('color-budget').textContent=`Fixed budget: ${total} scheduled attempts (${blocks} × ${words} words)${total>4096?' · exceeds the on-device 4096-word cap':''}; scored choice word is reserved from decorative movement.`;
+}
+for (const id of ['color-blocks','color-words-per-block']) $(id).addEventListener('input',updateColorBudget);
+updateColorBudget();
 setInterval(colorAge, 500); // Local age display only; no additional API requests.
 (async () => { if (token) { try { await poll(); setForm(await api('settings')); } catch (e) { notice(e.message, true); } } })();
 // Single in-flight poll, including on a slow ESP32 or disconnected network.

@@ -7,6 +7,7 @@
 - [Assembly guide](docs/README.md) · [USB routing](docs/README.md#usb-routing-and-service-access)
 - [Editable CadQuery source](source/build_enclosures.py) · [STEP parts/assemblies](step/)
 - [Validation and physical status](VALIDATION.md)
+- [Apparatus manifest with explicit unknowns](apparatus_manifest.json)
 
 Design **1.0-fit-prototype** is separate from firmware 0.2.1. The imported
 geometry is a prototype, not a mechanically or thermally qualified design.

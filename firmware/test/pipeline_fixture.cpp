@@ -17,7 +17,7 @@ int main() {
     for(unsigned window=0;window<4;++window) {
         for(unsigned i=0;i<2;++i) {
             assert(source.read(s.latest_word)); assert(s.health.observe(s.latest_word)); s.walk.sample(s.latest_word);
-            s.now_us+=50000; s.rng.sample(s.walk,s.health.words,s.latest_word,true,s.now_us);
+            s.now_us+=50000; s.rng.sample(s.walk,s.health.words,s.latest_word,true,true,s.now_us);
         }
         s.rng.commit(s.walk.commit(s.settings.sensitivity),s.health.words,++s.now_us);
         const auto step=s.walk.render(100,s.settings.smoothing_ms);

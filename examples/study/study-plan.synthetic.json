@@ -1,0 +1,77 @@
+{
+  "schema": "open-mind-lamp-study-plan-v1",
+  "study_id": "synthetic-demo-no-data",
+  "protocol_id": "synthetic-demo-protocol",
+  "hypothesis": "Synthetic workflow example only; no expected or established physical effect is asserted.",
+  "primary_outcome": "direction_adjusted_bit_fraction",
+  "target": "intention_minus_control",
+  "sidedness": "greater",
+  "words_per_session": 32,
+  "blocks": 2,
+  "inter_session_pause_seconds": 30,
+  "initial_walk_state": "reset_to_start_each_session",
+  "source": "esp32s3-hwrng-rf-no-sleep",
+  "apparatus": {
+    "hardware_design": "1.0-fit-prototype",
+    "firmware_version": "0.2.1",
+    "board_model": "Waveshare ESP32-S3-Matrix",
+    "pcb_revision": "synthetic example only",
+    "board_placement": "synthetic Solo location",
+    "settings": {
+      "brightness": 0.08,
+      "saturation": 0.9,
+      "sensitivity": 0.2,
+      "smoothing_ms": 1500,
+      "starting_hue": 180,
+      "sample_hz": 20,
+      "accumulation_ms": 1000,
+      "frame_hz": 30,
+      "pixel": 0,
+      "gain_red": 1,
+      "gain_green": 1,
+      "gain_blue": 1,
+      "mode": 1,
+      "enabled": true,
+      "rgb_order": false,
+      "channel_order_confirmed": false
+    },
+    "power": "synthetic example; actual supply unknown",
+    "cables": "one USB lead (example)",
+    "shade": "neutral white example; material and thickness are not measured",
+    "baffle": "example configured",
+    "viewing": "synthetic example; no optical conditions recorded",
+    "manifest_path": "apparatus_manifest.json",
+    "manifest_sha256": "6aae8b18e19ad5039533851ead50e61f599e296f152642b83bb30014565ff6cd"
+  },
+  "allocation": {
+    "unit": "matched_pair_block",
+    "blocking_factors": [
+      "direction"
+    ],
+    "direction_levels": [
+      "high",
+      "low"
+    ],
+    "algorithm": "hmac-sha256-counter-reject-v1"
+  },
+  "analysis": {
+    "statistic": "paired_direction_adjusted_mean_difference",
+    "sidedness": "greater",
+    "alpha": 0.05,
+    "multiplicity": "none_single_primary_outcome",
+    "interval_method": "paired-t95-table-then-asymptotic-v1"
+  },
+  "policies": {
+    "stopping": "fixed_planned_sessions_no_outcome_stopping",
+    "missing_data": "retain_missing_slots_no_replacements",
+    "fault": "retain_failed_records_exclude_confirmatory",
+    "exclusion": "exclude no trial except objectively documented integrity failure",
+    "replacement": "none",
+    "deviation": "append a ledger deviation event; never overwrite original status"
+  },
+  "minimum_effect": 0.03,
+  "target_power": 0.8,
+  "status": "pilot",
+  "external_registration": null,
+  "analysis_environment": "Python 3.12 standard library; synthetic software example"
+}

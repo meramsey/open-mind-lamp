@@ -3,6 +3,21 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
+  cmake-4-5-compatibility:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - name: Install exact CMake regression version
+        run: python -m pip install cmake==4.5.1
+      - name: Build and run native tests with pinned cJSON
+        run: |
+          cmake --version
+          cmake -S firmware/test -B "$RUNNER_TEMP/oml-cmake451" -DCMAKE_BUILD_TYPE=Debug
+          cmake --build "$RUNNER_TEMP/oml-cmake451" --parallel 4
+          ctest --test-dir "$RUNNER_TEMP/oml-cmake451" --output-on-failure
   host:
     runs-on: ubuntu-24.04
     steps:

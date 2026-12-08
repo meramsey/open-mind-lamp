@@ -4,11 +4,13 @@
     "Solo shade printed",
     "Solo lamp carrier printed",
     "Solo board keeper printed",
-    "Temporary shade-lighting observation was favorable"
+    "Temporary shade-lighting observation was favorable",
+    "Solo provisionally assembled and powered successfully",
+    "Final enclosure screws are not yet installed"
   ],
   "not_reported_complete": [
-    "Solo base, top deck, baffle, USB gate and feet",
-    "Full Solo assembly and cable fit",
+    "Final screw installation",
+    "Measured full-case clearances and cable strain relief",
     "Electrical/current and thermal acceptance",
     "Calibrated optical measurements",
     "Duo assembly and fit"

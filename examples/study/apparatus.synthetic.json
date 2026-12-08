@@ -1,0 +1,31 @@
+{
+  "record_type": "SYNTHETIC_APPARATUS_EXAMPLE_NOT_A_PHYSICAL_OBSERVATION",
+  "hardware_design": "1.0-fit-prototype",
+  "firmware_version": "0.2.1",
+  "board_model": "Waveshare ESP32-S3-Matrix",
+  "pcb_revision": "synthetic example only",
+  "board_placement": "synthetic Solo location",
+  "settings": {
+    "brightness": 0.08,
+    "saturation": 0.9,
+    "sensitivity": 0.2,
+    "smoothing_ms": 1500,
+    "starting_hue": 180,
+    "sample_hz": 20,
+    "accumulation_ms": 1000,
+    "frame_hz": 30,
+    "pixel": 0,
+    "gain_red": 1,
+    "gain_green": 1,
+    "gain_blue": 1,
+    "mode": 1,
+    "enabled": true,
+    "rgb_order": false,
+    "channel_order_confirmed": false
+  },
+  "power": "synthetic example; actual supply unknown",
+  "cables": "one USB lead (example)",
+  "shade": "neutral white example; material and thickness are not measured",
+  "baffle": "example configured",
+  "viewing": "synthetic example; no optical conditions recorded"
+}

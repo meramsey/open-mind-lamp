@@ -17,6 +17,11 @@ set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(cjson
     GIT_REPOSITORY https://github.com/DaveGamble/cJSON.git
     GIT_TAG c859b25da02955fef659d658b8f324b5cde87be3)
+# CMake 4.5 removed compatibility below policy 3.5. Apply the minimum only
+# while configuring this pinned third-party subproject; older CMake ignores it.
+if(CMAKE_VERSION VERSION_GREATER_EQUAL "4.0")
+    set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
+endif()
 FetchContent_MakeAvailable(cjson)
 add_library(color_test_support STATIC
     ../main/lighting/core.cpp ../main/lighting/color.cpp ../main/lighting/calibration.cpp
@@ -37,3 +42,16 @@ target_link_libraries(pipeline_test PRIVATE color_test_support)
 add_test(NAME entropy_pipeline COMMAND pipeline_test)
 add_executable(pipeline_fixture pipeline_fixture.cpp)
 target_link_libraries(pipeline_fixture PRIVATE color_test_support)
+
+add_executable(session_writer_fixture session_writer_fixture.cpp ../main/experiments/session.cpp)
+target_compile_features(session_writer_fixture PRIVATE cxx_std_17)
+target_include_directories(session_writer_fixture PRIVATE stubs ../main ${cjson_SOURCE_DIR})
+target_link_libraries(session_writer_fixture PRIVATE cjson)
+target_compile_definitions(session_writer_fixture PRIVATE
+    OML_SESSION_BASE=\"${CMAKE_CURRENT_BINARY_DIR}/session_fixture_files\")
+target_compile_options(session_writer_fixture PRIVATE -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
+target_link_options(session_writer_fixture PRIVATE -fsanitize=undefined)
+add_test(NAME session_writer COMMAND session_writer_fixture
+    "${CMAKE_CURRENT_BINARY_DIR}/session-writer.ndjson"
+    "${CMAKE_CURRENT_BINARY_DIR}/session-color.ndjson"
+    "${CMAKE_CURRENT_BINARY_DIR}/session-color-interrupted.ndjson")

@@ -6,13 +6,13 @@ Design identifier: **1.0-fit-prototype**. This is distinct from firmware
 The supplied CAD and mesh reports describe their original digital checks. The
 STL/STEP source hashes are retained in `imported_SHA256SUMS.txt`; the original
 archive and its internal inventory are recorded in `import_provenance.json`.
-The user reports printing the Solo shade, lamp carrier, and keeper, with a
-favorable temporary shade-lighting observation. Full assembly fit, cable
-clearances, electrical/current, thermal and calibrated optical measurements
-remain pending. Duo is unassembled and its pairing/telemetry is not implemented
-by CAD availability. Two boards may use one external dual-port 5 V supply via
-separate USB leads; record the actual supply and cable arrangement in any
-apparatus record.
+The user reports printing the Solo shade, lamp carrier, and keeper, then
+provisionally assembling and powering Solo successfully. Final screws are not
+yet installed. Full measured fit/cable clearance, electrical/current, thermal
+and calibrated optical acceptance remain pending. Duo is unassembled and its
+pairing/telemetry is not implemented by CAD availability. Two boards may use one
+external dual-port 5 V supply via separate USB leads; record the actual supply
+and cable arrangement in an [apparatus manifest](apparatus_manifest.json).
 
 ## Local validation
 

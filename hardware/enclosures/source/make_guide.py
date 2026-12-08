@@ -44,10 +44,10 @@ already-started Solo sequences, [BOM.md](../BOM.md) for quantities, and
 **Mechanical enclosure revision 1.0-fit-prototype.** Actual STL geometry has
 been checked as CAD solids and for assembly interference. All 23 STL designs
 passed closed-mesh, coherent-winding, single-shell, positive-volume and
-nondegenerate-triangle checks. Reported progress is partial: the Solo shade,
-lamp carrier and keeper have been printed, with a favorable temporary lighting
-observation. Full fit, electrical/current, thermal and calibrated optical
-validation remain pending; Duo is unassembled. Print fit parts first. See
+nondegenerate-triangle checks. The user reports printing the Solo shade, carrier
+and keeper, then provisionally assembling and powering Solo; final screws are
+pending. Measured fit/cable clearance, electrical/current, thermal and calibrated
+optical acceptance remain pending. Duo is unassembled. Print fit parts first. See
 ../PRINT_ORDER.md for the already-started Solo continuation sequence.
 
 ## Two builds
@@ -558,7 +558,7 @@ def make_pdf():
     y = paragraph(c, "Check that the PCB sits flat, the keeper avoids the populated faces, the feet clear fasteners/ties, both plugs remain accessible and all vents are open. Verify your saved color calibration and Wi-Fi still work. Begin at the project's conservative low brightness (previously 0.04), then test actual temperature. White plastic does not replace brightness limits.", MARGIN, y, WIDTH, 9.1) - 10
     y = paragraph(c, "Waveshare warns that excessive brightness can rapidly heat and damage the board [1]. PLA is suitable for initial low-brightness fit trials; PETG offers more material thermal margin, but neither is a substitute for physical thermal validation. Do not seal the vents or add stuffing. Stop if plastic softens, smells or the board behaves abnormally.", MARGIN, y, WIDTH, 8.8) - 13
     y = heading(c, "Editable, reproducible, and honest about fit", y, 12.5)
-    y = paragraph(c, "Full CadQuery source, editable STEP files and validation records are included. User reports the Solo shade, carrier and keeper printed; full fit, electrical/current, thermal and calibrated optical validation remain pending. Duo is unassembled. Actual board/cable dimensions remain unmeasured. See docs/README.md and VALIDATION.md.", MARGIN, y, WIDTH, 8.8) - 13
+    y = paragraph(c, "Full CadQuery source, editable STEP files and validation records are included. User reports Solo provisionally assembled and powered; final screws remain pending. Measured fit/cable clearance, electrical/current, thermal and calibrated optical acceptance remain pending. Duo is unassembled. Actual board/cable dimensions remain unmeasured. See docs/README.md and VALIDATION.md.", MARGIN, y, WIDTH, 8.8) - 13
     y = heading(c, "References", y, 12)
     y = paragraph(c, '[1] Waveshare board resources and thermal warning:<br/><link href="https://docs.waveshare.com/ESP32-S3-Matrix" color="#087C82">docs.waveshare.com/ESP32-S3-Matrix</link>', MARGIN, y, WIDTH, 8.0) - 7
     y = paragraph(c, '[2] Waveshare official dimensional drawing (25 x 25 mm; R1 corners):<br/><link href="https://docs.waveshare.net/assets/images/ESP32-S3-Matrix_entity_4-f2ff12438008f6d521261f087156d46a.webp" color="#087C82">Official ESP32-S3-Matrix dimension artwork</link>', MARGIN, y, WIDTH, 8.0) - 7
