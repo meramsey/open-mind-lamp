@@ -23,6 +23,31 @@ unknown. The 0.2.1 live-entropy diagnostics await authorized deployment and boun
 hardware validation. Thermal/power measurements and broader acceptance remain required before a
 hardware-qualified release. See [validation](docs/validation.md).
 
+## Print your lamp
+
+![Solo and Duo enclosure preview](hardware/enclosures/previews/hero.png)
+
+Enclosure design **1.0-fit-prototype** is separate from firmware 0.2.1. Start
+with [Print Solo](hardware/enclosures/PRINT_ORDER.md#print-solo), [Print Duo](hardware/enclosures/PRINT_ORDER.md#print-duo),
+the [print order](hardware/enclosures/PRINT_ORDER.md), [BOM](hardware/enclosures/BOM.md),
+[assembly guide](hardware/enclosures/docs/README.md), [USB routing](hardware/enclosures/docs/README.md#usb-routing-and-service-access),
+and [editable CAD / validation](hardware/enclosures/README.md). Downloadable complete
+editable source/assets and Solo/Duo print packs are prepared by the documented
+packager; no release download has been published.
+
+## Experiment and physical-check checklist
+
+- Current data and analyses are exploratory; a file's source label is not proof
+  of physical origin or an intention effect. Lock a protocol and allocation
+  before confirmatory acquisition; see [experiment guidance](docs/experiments.md).
+- Records are saved on the lamp until exported. Verify the export before any
+  explicit clear. A failed integrity check means do not treat the trial as
+  confirmatory; retain it and investigate.
+- Recompute downloaded records with `python3 analysis/src/analyze.py trial.ndjson`.
+- Physical AP/recovery, fault retention, full-length export, interruption,
+  current/temperature and calibrated optical checks remain to be performed.
+  Duo is unassembled; its enclosure does not provide board pairing/telemetry.
+
 ## Features
 
 - 64 LEDs as one ambient light; random walk, breathing, pixel, calibration,

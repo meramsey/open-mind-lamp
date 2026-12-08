@@ -50,7 +50,7 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     cJSON_AddStringToObject(header,"firmware",esp_app_get_description()->version);
     cJSON_AddStringToObject(header,"idf",esp_app_get_description()->idf_ver);
     cJSON_AddStringToObject(header,"source",source);
-    cJSON_AddStringToObject(header,"entropy_config","Wi-Fi AP always active; WIFI_PS_NONE; no light sleep; unconditioned 32-bit esp_random words");
+    cJSON_AddStringToObject(header,"entropy_config","Wi-Fi AP always active; WIFI_PS_NONE; no light sleep; 32-bit unmodified SDK RNG words (application output, not direct physical-noise measurements)");
     cJSON_AddStringToObject(header,"algorithm","net-bits-v1-lsb-first");
     cJSON_AddStringToObject(header,"condition",label->valuestring);
     cJSON_AddStringToObject(header,"direction",direction->valuestring);

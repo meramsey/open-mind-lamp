@@ -12,8 +12,12 @@ spec.loader.exec_module(analyze)
 
 
 def fixture(reason='completed'):
-    header = dict(type='header', schema=1, id='test', condition='control', direction='high',
-                  algorithm='net-bits-v1-lsb-first', source='esp32s3-hwrng-rf-no-sleep', planned_samples=32)
+    header = dict(type='header', schema=1, id='test', firmware='0.2.1', idf='6.1',
+                  source='esp32s3-hwrng-rf-no-sleep', entropy_config='test',
+                  condition='control', direction='high', protocol='test-protocol',
+                  client_utc='unverified', clock='monotonic microseconds; client UTC is unverified',
+                  algorithm='net-bits-v1-lsb-first', planned_samples=32, start_us=1,
+                  initial_hue=0.0, settings={})
     samples = [dict(type='sample', i=i, t_us=i * 50000, word=0xAAAAAAAA, late_us=0, healthy=True) for i in range(32)]
     return [header, *samples, dict(type='footer', count=32, ones=512, reason=reason)]
 
@@ -39,7 +43,9 @@ class AnalysisTests(unittest.TestCase):
 
     def test_round_trip_counts_hash_and_eligibility(self):
         report, samples = self.audit(fixture())
-        self.assertTrue(report['fixed_n_eligible'])
+        self.assertFalse(report['fixed_n_eligible'])
+        self.assertEqual(report['protocol_eligibility'], 'unknown_schema1_protocol_not_independently_verified')
+        self.assertFalse(report['provenance_complete'])
         self.assertEqual(report['statistics']['z'], 0)
         self.assertEqual(len(report['sha256']), 64)
         self.assertEqual(len(samples), 32)
@@ -76,8 +82,33 @@ class AnalysisTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             json.loads('{"word":0,"word":1}', object_pairs_hook=analyze.unique_object)
 
+    def test_header_completeness_and_unsupported_schema(self):
+        records = fixture(); del records[0]['protocol']
+        with self.assertRaisesRegex(ValueError, 'Incomplete'):
+            self.audit(records)
+        records = fixture(); records[0]['schema'] = 2
+        with self.assertRaisesRegex(ValueError, 'Unsupported schema'):
+            self.audit(records)
+        records = fixture(); records[0]['start_us'] = True
+        with self.assertRaisesRegex(ValueError, 'Invalid schema'):
+            self.audit(records)
+
+    def test_unknown_footer_reason_rejected(self):
+        records = fixture(); records[-1]['reason'] = 'success'
+        with self.assertRaisesRegex(ValueError, 'footer reason'):
+            self.audit(records)
+
+    def test_replays_health_instead_of_trusting_healthy_flags(self):
+        records = fixture()
+        for sample in records[1:-1]: sample['word'] = 0xffffffff
+        records[-1]['ones'] = 32 * 32
+        report, _ = self.audit(records)
+        self.assertFalse(report['fixed_n_eligible'])
+        self.assertEqual(report['acquisition_integrity'], 'contradicted')
+
     def test_control_comparison(self):
         c = self.audit(fixture())[0]
+        c['fixed_n_eligible'] = True  # isolated exercise of the explicitly exploratory comparator
         i = dict(c, condition='intention', id='intention')
         result = analyze.compare([c, i])
         self.assertEqual(result['exploratory_z'], 0)

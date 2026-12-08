@@ -1,0 +1,27 @@
+OPEN MIND LAMP - SOLO + DUO ENCLOSURES
+Version 1.0 - print-fit prototype, units: millimetres
+
+1. Open docs/PRINT_AND_ASSEMBLY.pdf or docs/README.md.
+2. Print the small PCB carrier + keeper and fit coupons first.
+3. Pick ONE design: stl/solo or stl/duo, plus the shared stl/common parts.
+4. Pick ONE main shade thickness: 1.2mm recommended, 0.8mm alternative.
+5. Duo: pick ONE optional display window, not both thicknesses.
+6. Import STL at 100% scale in millimetres. Parts are already print-oriented.
+7. Print the shade and mixing baffle in neutral white/natural filament.
+
+No soldering or extra LEDs are required. Common M3 screws/nuts, small zip ties
+and double-sided tape are used. Duo's front display is designed around a
+sideways right-angle USB-C plug like the red one in your photo. Test your exact
+plug and cable before printing or assembling the full case.
+
+Separate USB cords route through an accessible rear gate. Keep zip-tie heads
+inside the base. Use separate USB power ports; do not splice the boards' 5V
+pins together. The enclosure does not add paired display firmware.
+
+The STLs and assemblies passed digital geometry checks. They have not been
+physically printed, fitted to your exact boards/cables, or thermally/optically
+tested. Full parametric source and editable STEP solids are included.
+
+The fully assembled STEP files are for reference, NOT for printing in one piece.
+Read the part-count tables; print four feet and two keepers for Duo.
+Lift the finished lamp by its base, not its removable slip-fit shade.

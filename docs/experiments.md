@@ -1,5 +1,23 @@
 # Experiments and reproducibility
 
+## Interpretation and external references
+
+This recorder supports descriptive data collection, not a validated intention
+effect study. Software causality, computational reproducibility, independent
+replication, RNG source validation and causal effect inference are separate
+claims. RNG output is not a direct measurement of raw physical noise, and a
+passing health/battery check is not certification. The handbook example of 25+
+hits in 100 independent one-of-eight trials has exact fair-null probability
+0.00047820478606083424 (about 1 in 2,091), not its stated 0.000079; its quantity
+labeled variance is a standard deviation. Those errors are not used here.
+
+- National Academies, [Reproducibility and Replicability in Science, ch. 6](https://www.nationalacademies.org/read/25303/chapter/6) and [ch. 7](https://www.nationalacademies.org/read/25303/chapter/7).
+- Center for Open Science, [TOP Guidelines](https://www.cos.io/initiatives/top-guidelines) (guidance, not certification).
+- American Statistical Association, [statement on p-values](https://www.amstat.org/asa/files/pdfs/P-ValueStatement.pdf).
+- Nosek et al., [The preregistration revolution](https://pmc.ncbi.nlm.nih.gov/articles/PMC5856500/).
+- Espressif, version-matched [ESP-IDF 6.1 ESP32-S3 RNG documentation](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/api-reference/system/random.html).
+- NIST, [SP 800-90B](https://csrc.nist.gov/pubs/sp/800/90/b/final) (entropy-source assessment guidance; this project is not NIST-certified).
+
 The lamp is an exploratory random-event-generator platform inspired by historical
 mind-lamp experiments. It does not assume that intention can influence hardware
 randomness. An unusual statistic is not an established mechanism or causal result.

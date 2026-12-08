@@ -1,0 +1,884 @@
+{
+  "scope": "Digital mesh checks only; physical validation pending",
+  "parts": [
+    {
+      "file": "stl/common/board_keeper.stl",
+      "triangles": 1572,
+      "vertices": 784,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 1324.083,
+      "bounds_mm": [
+        [
+          -24.0,
+          -15.4,
+          0.0
+        ],
+        [
+          24.0,
+          15.4,
+          1.6
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        48.0,
+        30.8,
+        1.6
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/common/foot_pad_print_four.stl",
+      "triangles": 524,
+      "vertices": 264,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 436.042,
+      "bounds_mm": [
+        [
+          -6.0,
+          -6.0,
+          0.0
+        ],
+        [
+          6.0,
+          6.0,
+          3.2
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        12.0,
+        12.0,
+        3.2
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/common/lamp_board_carrier.stl",
+      "triangles": 1708,
+      "vertices": 848,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 6030.964,
+      "bounds_mm": [
+        [
+          -24.0,
+          -18.0,
+          0.0
+        ],
+        [
+          24.0,
+          18.0,
+          12.6
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        48.0,
+        36.0,
+        12.6
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/common/mixing_baffle.stl",
+      "triangles": 692,
+      "vertices": 348,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 5081.012,
+      "bounds_mm": [
+        [
+          -34.0,
+          -33.9894,
+          0.0
+        ],
+        [
+          34.0,
+          33.9894,
+          19.2
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        68.0,
+        68.0,
+        19.2
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/common/opal_shade_0p8mm_alternative.stl",
+      "triangles": 13312,
+      "vertices": 6656,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 22820.752,
+      "bounds_mm": [
+        [
+          -49.0,
+          -49.0,
+          0.0
+        ],
+        [
+          49.0,
+          49.0,
+          107.0
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        98.0,
+        98.0,
+        107.0
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/common/opal_shade_1p2mm.stl",
+      "triangles": 13312,
+      "vertices": 6656,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 32347.115,
+      "bounds_mm": [
+        [
+          -49.0,
+          -49.0,
+          0.0
+        ],
+        [
+          49.0,
+          49.0,
+          107.0
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        98.0,
+        98.0,
+        107.0
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_base.stl",
+      "triangles": 16712,
+      "vertices": 8312,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 200576.98,
+      "bounds_mm": [
+        [
+          -66.0,
+          -62.0,
+          0.0
+        ],
+        [
+          66.0,
+          62.0,
+          76.0
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        132.0,
+        124.0,
+        76.0
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_display_bezel.stl",
+      "triangles": 1584,
+      "vertices": 792,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 1042.276,
+      "bounds_mm": [
+        [
+          -19.0,
+          -19.0,
+          0.0
+        ],
+        [
+          19.0,
+          19.0,
+          2.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        38.0,
+        38.0,
+        2.4
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_display_panel.stl",
+      "triangles": 3696,
+      "vertices": 1840,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 9943.307,
+      "bounds_mm": [
+        [
+          -32.0,
+          -24.0,
+          0.0
+        ],
+        [
+          32.0,
+          38.0,
+          7.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        64.0,
+        62.0,
+        7.4
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_display_window_0p4mm_alternative.stl",
+      "triangles": 524,
+      "vertices": 264,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 408.926,
+      "bounds_mm": [
+        [
+          -16.0,
+          -16.0,
+          0.0
+        ],
+        [
+          16.0,
+          16.0,
+          0.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        32.0,
+        32.0,
+        0.4
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_display_window_0p6mm.stl",
+      "triangles": 524,
+      "vertices": 264,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 613.389,
+      "bounds_mm": [
+        [
+          -16.0,
+          -16.0,
+          0.0
+        ],
+        [
+          16.0,
+          16.0,
+          0.6
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        32.0,
+        32.0,
+        0.6
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_lamp_shelf.stl",
+      "triangles": 4732,
+      "vertices": 2352,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 33458.093,
+      "bounds_mm": [
+        [
+          -52.0,
+          -27.0,
+          0.0
+        ],
+        [
+          52.0,
+          47.0,
+          4.8
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        104.0,
+        74.0,
+        4.8
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_top_deck.stl",
+      "triangles": 8240,
+      "vertices": 4088,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 37707.823,
+      "bounds_mm": [
+        [
+          -66.0,
+          -62.0,
+          0.0
+        ],
+        [
+          66.0,
+          62.0,
+          9.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        132.0,
+        124.0,
+        9.4
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/duo/duo_usb_gate.stl",
+      "triangles": 712,
+      "vertices": 358,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 6837.041,
+      "bounds_mm": [
+        [
+          -21.0,
+          0.0,
+          0.0
+        ],
+        [
+          21.0,
+          70.9,
+          2.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        42.0,
+        70.9,
+        2.4
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/fit_tests/diffusion_tile_0p8mm.stl",
+      "triangles": 524,
+      "vertices": 264,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 717.249,
+      "bounds_mm": [
+        [
+          -15.0,
+          -15.0,
+          0.0
+        ],
+        [
+          15.0,
+          15.0,
+          0.8
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        30.0,
+        30.0,
+        0.8
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/fit_tests/diffusion_tile_1p2mm.stl",
+      "triangles": 524,
+      "vertices": 264,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 1075.874,
+      "bounds_mm": [
+        [
+          -15.0,
+          -15.0,
+          0.0
+        ],
+        [
+          15.0,
+          15.0,
+          1.2
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        30.0,
+        30.0,
+        1.2
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/fit_tests/diffusion_tile_1p6mm.stl",
+      "triangles": 524,
+      "vertices": 264,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 1434.498,
+      "bounds_mm": [
+        [
+          -15.0,
+          -15.0,
+          0.0
+        ],
+        [
+          15.0,
+          15.0,
+          1.6
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        30.0,
+        30.0,
+        1.6
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/fit_tests/shade_ring_test.stl",
+      "triangles": 1008,
+      "vertices": 504,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 2426.816,
+      "bounds_mm": [
+        [
+          -46.6,
+          -46.5855,
+          0.0
+        ],
+        [
+          46.6,
+          46.5855,
+          7.0
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        93.2,
+        93.2,
+        7.0
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/fit_tests/shade_socket_test.stl",
+      "triangles": 2016,
+      "vertices": 1008,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 5351.055,
+      "bounds_mm": [
+        [
+          -48.0,
+          -47.9851,
+          0.0
+        ],
+        [
+          48.0,
+          47.9851,
+          7.2
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        96.0,
+        96.0,
+        7.2
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/fit_tests/usb_route_test.stl",
+      "triangles": 568,
+      "vertices": 284,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 2525.044,
+      "bounds_mm": [
+        [
+          -23.0,
+          -18.0,
+          0.0
+        ],
+        [
+          23.0,
+          18.0,
+          20.0
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        46.0,
+        36.0,
+        20.0
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/solo/solo_base.stl",
+      "triangles": 8128,
+      "vertices": 4036,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 83844.99,
+      "bounds_mm": [
+        [
+          -55.9992,
+          -56.0,
+          0.0
+        ],
+        [
+          55.9992,
+          56.0,
+          34.0
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        112.0,
+        112.0,
+        34.0
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/solo/solo_top_deck.stl",
+      "triangles": 7708,
+      "vertices": 3824,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 22677.754,
+      "bounds_mm": [
+        [
+          -56.0,
+          -55.9826,
+          0.0
+        ],
+        [
+          56.0,
+          55.9826,
+          9.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        112.0,
+        112.0,
+        9.4
+      ],
+      "dimension_match_0p05mm": true
+    },
+    {
+      "file": "stl/solo/solo_usb_gate.stl",
+      "triangles": 448,
+      "vertices": 226,
+      "boundary_edges": 0,
+      "nonmanifold_edges": 0,
+      "connected_shells": 1,
+      "mesh_volume_mm3": 2731.766,
+      "bounds_mm": [
+        [
+          -21.0,
+          0.0,
+          0.0
+        ],
+        [
+          21.0,
+          28.9,
+          2.4
+        ]
+      ],
+      "checks": {
+        "closed_manifold": true,
+        "consistent_winding": true,
+        "one_connected_shell": true,
+        "nondegenerate_triangles": true,
+        "positive_volume": true,
+        "print_bed_z_zero": true,
+        "fits_256mm_printer_envelope": true
+      },
+      "pass": true,
+      "manifest_dimensions_mm": [
+        42.0,
+        28.9,
+        2.4
+      ],
+      "dimension_match_0p05mm": true
+    }
+  ],
+  "all_pass": true,
+  "part_count": 23,
+  "manifest_sha256": "a14b2bb6b354978800def536c50d946363478bff30542d194609ef9ae9de6502",
+  "asset_sha256": {
+    "stl/common/board_keeper.stl": "f1792d180386dec54fe9b496be67bb7b6b8a0c9c88c4d4628ba8a1ed8fe66057",
+    "stl/common/foot_pad_print_four.stl": "4d1128d684d89b0fb85e6b885333ed01da0ba2452ff973aea7d49845423f7a58",
+    "stl/common/lamp_board_carrier.stl": "91f57c20c2344aa97c5f7c477250352122a48188ed126c970dafa1b8033b0d5d",
+    "stl/common/mixing_baffle.stl": "f53299a54719890245695a9603db1c863732008cbdb044128e3e924fc1d736ce",
+    "stl/common/opal_shade_0p8mm_alternative.stl": "9a698223e4a3f607cce94f88676147a71835e4b09e0482b3663178722f435a09",
+    "stl/common/opal_shade_1p2mm.stl": "85ebe3d98c830d7b7d453df83d1f821be6c34c6885a6e34a63401bb9074e00fd",
+    "stl/duo/duo_base.stl": "5d71117059e9f08ceae71d7a9eef187c837791e620e0af3893b267e5b2bce97a",
+    "stl/duo/duo_display_bezel.stl": "bc9383476306a730e9ce8ca60f51f1e4cdb03a4585e104b38448e31748e1ceae",
+    "stl/duo/duo_display_panel.stl": "044885662ddde8ad756ff43b1ad1a5a5ae626a0fc53ce3a0b0b19d1f50ab24c0",
+    "stl/duo/duo_display_window_0p4mm_alternative.stl": "4a934e68143d66a0d628aa71ace3b9f69be0aa91fa16b8106deee87bd366bd99",
+    "stl/duo/duo_display_window_0p6mm.stl": "cfe17cfd0274da29f26252dc6209f9836c8e13cd221858961865d6c78c550f2f",
+    "stl/duo/duo_lamp_shelf.stl": "063462bc8da0ddd1c9393a9e85785fc9c4f768737ac642f63a3f92002ae3b77e",
+    "stl/duo/duo_top_deck.stl": "045ec9ee0d60ab6a2f875633347246f656bd51e8e9a0c7bb7dac1951cadafcc0",
+    "stl/duo/duo_usb_gate.stl": "1eebf6435334edfffcb462819f28efca469a39394969ab3c8cb15c9a21ae6442",
+    "stl/fit_tests/diffusion_tile_0p8mm.stl": "e35e69aa900823f6bde9a6a083ace11224a1b96b62369021e05ceab1c7f07582",
+    "stl/fit_tests/diffusion_tile_1p2mm.stl": "17c7a9c4b21cec62603092153439ee237d792b7ed87c79df18562ee99ce20c05",
+    "stl/fit_tests/diffusion_tile_1p6mm.stl": "f570aa2180ba2de54b63842439ac6dd1e4e543b236c9e8fdf0020bb5412dc1ee",
+    "stl/fit_tests/shade_ring_test.stl": "1d1d988001d01b69441bf93df77da664f699787e87ff5f2253c8613e02fcf474",
+    "stl/fit_tests/shade_socket_test.stl": "81a66570924ed535a5910baa7a29cdb8e7c7cd6cda8eb76a0058f8ad6c2ef26e",
+    "stl/fit_tests/usb_route_test.stl": "150ffb904e0ac0620fd41d16487a5a59f1742564f455580022b9f0d997ed692e",
+    "stl/solo/solo_base.stl": "73409dbeb0293771f50c37aec1b64b4f500df60d03f14c02bb543541bf0896df",
+    "stl/solo/solo_top_deck.stl": "c853592d72fac02235ab1f63444d624da9c581f5594cef3f1931b37dfea49edd",
+    "stl/solo/solo_usb_gate.stl": "4f39656ae6250f98f412645863ff9d4e89c9676c1f95877ab9f87694d277cf1b"
+  }
+}

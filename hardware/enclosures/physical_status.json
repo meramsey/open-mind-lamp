@@ -1,0 +1,17 @@
+{
+  "design_version": "1.0-fit-prototype",
+  "reported_user_observations": [
+    "Solo shade printed",
+    "Solo lamp carrier printed",
+    "Solo board keeper printed",
+    "Temporary shade-lighting observation was favorable"
+  ],
+  "not_reported_complete": [
+    "Solo base, top deck, baffle, USB gate and feet",
+    "Full Solo assembly and cable fit",
+    "Electrical/current and thermal acceptance",
+    "Calibrated optical measurements",
+    "Duo assembly and fit"
+  ],
+  "duo_board_pairing_or_telemetry": "Not implemented or validated by this enclosure package"
+}
