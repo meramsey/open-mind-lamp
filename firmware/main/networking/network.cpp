@@ -1,4 +1,5 @@
 #include "network.hpp"
+#include "../duo/service.hpp"
 #include "storage/settings.hpp"
 #include "esp_wifi.h"
 #include "esp_event.h"
@@ -88,6 +89,7 @@ void network_init() {
     ESP_LOGI("onboarding","SSID: %s | WPA2 password: %s",ssid,ap_password);
     ESP_LOGI("onboarding","Admin token: %s",token);
     ESP_LOGI("onboarding","Open http://192.168.4.1 or http://%s.local",hostname);
+    duo_init();
 }
 bool network_configure(const cJSON* j) {
     const auto* name=cJSON_GetObjectItemCaseSensitive(j,"ssid");

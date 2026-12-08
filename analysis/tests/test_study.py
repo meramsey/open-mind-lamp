@@ -33,11 +33,28 @@ def plan_fixture(apparatus_hash):
             'direction_levels':['high','low'],'algorithm':'hmac-sha256-counter-reject-v1'},
         'analysis':{'statistic':'paired_direction_adjusted_mean_difference','sidedness':'greater',
             'alpha':.05,'multiplicity':'none_single_primary_outcome','interval_method':'paired-t95-table-then-asymptotic-v1'},
+        'color_outcome':None,
+        'power_calculation':{'method':'paired-exact-randomization-monte-carlo-v1',
+            'replicates':200,'seed':'8'*64,'missing_rate':0.0,'fault_rate':0.0,'exclusion_rate':0.0},
         'policies':{'stopping':'fixed_planned_sessions_no_outcome_stopping','missing_data':'retain_missing_slots_no_replacements',
             'fault':'retain_failed_records_exclude_confirmatory','exclusion':'predeclare objective integrity rules',
             'replacement':'none','deviation':'append event and retain original record'},
         'minimum_effect':.03,'target_power':.8,'status':'pilot','external_registration':None,
         'analysis_environment':'python-3.12 stdlib; synthetic test only'}
+
+
+def color_plan_fixture(apparatus_hash):
+    plan=plan_fixture(apparatus_hash)
+    plan['primary_outcome']='fixed_eight_way_color_hit_fraction'
+    plan['apparatus']['settings']['mode']=9
+    plan['allocation']['blocking_factors']=['color_protocol']
+    plan['allocation']['direction_levels']=['high']
+    plan['analysis']['statistic']='paired_color_session_hit_fraction_difference'
+    plan['color_outcome']={'schema':'fixed-eight-way-color-v1','blocks':2,
+        'words_per_block':16,'target_index':7,'palette_version':'open-mind-lamp-palette-v1',
+        'mapping':'word-low-3-bits-v1','sidedness':'greater',
+        'choice_attempt_position':'first_attempt_per_block'}
+    return plan
 
 
 class StudyWorkflowTests(unittest.TestCase):
@@ -49,8 +66,10 @@ class StudyWorkflowTests(unittest.TestCase):
             digest=study.validate_plan(plan)
             self.assertEqual(len(digest),64)
             power=study.power_projection(plan)
-            self.assertEqual(power['method'],'paired-direction-adjusted-normal-approximation-v1')
-            self.assertGreaterEqual(power['estimated_power'],plan['target_power'])
+            self.assertEqual(power['method'],'paired-exact-randomization-monte-carlo-v1')
+            self.assertEqual(power['minimum_attainable_p_value_without_ties'],.25)
+            self.assertFalse(power['resolution_allows_rejection'])
+            self.assertFalse(power['confirmatory_power_gate_passed'])
             seed='a'*64; first=study.create_allocation(plan,seed); second=study.create_allocation(plan,seed)
             self.assertEqual(first,second)
             self.assertEqual(len(first['assignments']),4)
@@ -62,6 +81,37 @@ class StudyWorkflowTests(unittest.TestCase):
             tampered=copy.deepcopy(first); tampered['assignments'][0]['condition']='intention'
             with self.assertRaisesRegex(ValueError,'recompute'):
                 study.verify_allocation(plan,tampered)
+
+    def test_four_pair_confirmatory_plan_is_rejected_by_exact_p_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); apparatus=root/'apparatus.json'; apparatus.write_text('{"synthetic":true}\n')
+            plan=plan_fixture(hashlib.sha256(apparatus.read_bytes()).hexdigest())
+            plan['blocks']=4; plan['status']='confirmatory'; plan['external_registration']='synthetic-reference-not-a-real-registration'
+            plan_path=root/'plan.json'; plan_path.write_text(json.dumps(plan))
+            bundle=root/'bundle'
+            projection=study.power_projection(plan)
+            self.assertEqual(projection['minimum_attainable_p_value_without_ties'],1/16)
+            self.assertEqual(projection['estimated_unconditional_power'],0)
+            self.assertFalse(projection['confirmatory_power_gate_passed'])
+            completed=subprocess.run([sys.executable,str(MODULE),'init-bundle',str(plan_path),
+                '--apparatus',str(apparatus),'--directory',str(bundle),'--seed','1'*64],
+                capture_output=True,text=True)
+            self.assertNotEqual(completed.returncode,0)
+            self.assertIn('exact resolution',completed.stderr)
+            self.assertFalse(bundle.exists())
+
+    def test_feasible_design_uses_versioned_exact_test_power_simulation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan=plan_fixture(hashlib.sha256(b'synthetic power fixture').hexdigest())
+            plan['blocks']=8; plan['power_calculation']['replicates']=500
+            plan['power_calculation']['seed']='1'*64
+            plan['status']='confirmatory'; plan['external_registration']='synthetic-reference-not-real'
+            power=study.power_projection(plan)
+            self.assertEqual(power['minimum_attainable_p_value_without_ties'],1/256)
+            self.assertTrue(power['resolution_allows_rejection'])
+            self.assertGreater(power['estimated_unconditional_power'],.8)
+            self.assertGreater(power['power_wilson95'][0],.8)
+            self.assertTrue(power['confirmatory_power_gate_passed'])
 
     def test_hash_chained_append_only_attempt_ledger(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -95,6 +145,18 @@ class StudyWorkflowTests(unittest.TestCase):
         self.assertAlmostEqual(study.t_critical_975(1),12.706204736,places=8)
         self.assertAlmostEqual(study.t_critical_975(30),2.042272456,places=8)
 
+    def test_discrete_resolution_ties_and_sidedness_for_actual_test(self):
+        four=study.randomization_test([1,1,1,1],'greater','a'*64)
+        self.assertEqual(four['permutations'],16)
+        self.assertEqual(four['p_value'],1/16)
+        self.assertGreater(four['p_value'],.05)
+        two_sided=study.randomization_test([1,1,1,1],'two-sided','a'*64)
+        self.assertEqual(two_sided['p_value'],2/16)
+        tied=study.randomization_test([0,0,0,0],'greater','a'*64)
+        self.assertEqual(tied['p_value'],1.0)
+        less=study.randomization_test([-1,-1,-1,-1],'less','a'*64)
+        self.assertEqual(less['p_value'],1/16)
+
     def test_synthetic_null_effect_and_failure_policy_simulation_reproducible(self):
         with tempfile.TemporaryDirectory() as tmp:
             plan=plan_fixture(hashlib.sha256(b'fixture').hexdigest())
@@ -102,7 +164,7 @@ class StudyWorkflowTests(unittest.TestCase):
             second=study.simulate_design(plan,100,'9'*64,missing_rate=.1,fault_rate=.05)
             self.assertEqual(first,second)
             self.assertFalse(first['experimental_record'])
-            self.assertIn('monte_carlo_se',first['monte_carlo']['null'])
+            self.assertIn('conditional_monte_carlo_se',first['monte_carlo']['null'])
             self.assertGreater(first['monte_carlo']['null']['rejected_by_prespecified_missing_fault_or_exclusion_policy'],0)
 
     def test_init_and_offline_bundle_verification_command(self):
@@ -153,6 +215,29 @@ class StudyWorkflowTests(unittest.TestCase):
             self.assertFalse(verified['attempts'][slot]['saved_export']['audit_valid'])
             self.assertTrue((bundle/'exports'/f'{slot}.ndjson').is_file())
 
+    def test_unstarted_missing_and_aborted_slots_verify_without_invented_starts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); apparatus=root/'apparatus.json'; apparatus.write_text('{"synthetic":true}\n')
+            plan=plan_fixture(hashlib.sha256(apparatus.read_bytes()).hexdigest())
+            plan_path=root/'plan.json'; plan_path.write_text(json.dumps(plan)); bundle=root/'bundle'
+            initialized=subprocess.run([sys.executable,str(MODULE),'init-bundle',str(plan_path),
+                '--apparatus',str(apparatus),'--directory',str(bundle),'--seed','6'*64],
+                capture_output=True,text=True)
+            self.assertEqual(initialized.returncode,0,initialized.stderr)
+            allocation=study.load_json(bundle/'allocation.json')
+            missing=allocation['assignments'][0]['slot_id']; aborted=allocation['assignments'][1]['slot_id']
+            for slot,state in ((missing,'missing'),(aborted,'aborted')):
+                command=subprocess.run([sys.executable,str(MODULE),'record',str(bundle),
+                    '--slot',slot,'--state',state,'--note','scheduled but never started'],
+                    capture_output=True,text=True)
+                self.assertEqual(command.returncode,0,command.stderr)
+            verified=study.verify_bundle(bundle)
+            self.assertEqual(verified['attempt_accounting']['missing'],1)
+            self.assertEqual(verified['attempt_accounting']['aborted'],1)
+            self.assertEqual(verified['attempts'][missing]['events'],['scheduled','missing'])
+            self.assertEqual(verified['attempts'][aborted]['events'],['scheduled','aborted'])
+            self.assertIsNone(verified['analysis'])
+
     def test_complete_synthetic_bundle_recomputes_block_randomization(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); apparatus=root/'apparatus.json'; apparatus.write_text('{"synthetic":true}\n')
@@ -187,7 +272,7 @@ class StudyWorkflowTests(unittest.TestCase):
                     'color_outcome':None,
                     'health_initial_state':dict(health),
                     'provenance':{'complete_at_acquisition':False,'synthetic_data':True,'source_commit':'0'*40,'sdk_commit':'1'*40,
-                        'source_dirty':False,'firmware_image_sha256':'a'*64,'firmware_image_hash_chars':64,
+                        'source_dirty':False,'firmware_elf_sha256':'a'*64,'firmware_elf_hash_chars':64,
                         'dependency_lock_sha256':'b'*64,'build_config_sha256':'c'*64,'device_id':'d'*64,
                         'boot_id':'1234abcd','physical_model':plan['apparatus']['board_model'],
                         'pcb_revision_observed':plan['apparatus']['pcb_revision'],
@@ -201,6 +286,20 @@ class StudyWorkflowTests(unittest.TestCase):
                 consistent,health=study.analyze.replay_versioned_health(samples,health)
                 self.assertTrue(consistent)
                 health['algorithm']='health-v1-lsb-window-1024-run-64-balance-384-640'
+                partial_footer={'type':'footer','count':1,'ones':16,'reason':'user_stopped',
+                    'end_us':start+100000,'attempts':1,'rejected_reads':0,'missed_slots':0,
+                    'acquisition_fault':False,'acquisition_recovered':False,'io_failed':False,
+                    'color_choices_scheduled':0,'color_choices_recorded':0,'color_choices_missed':0,
+                    'color_hits':0,'color_outcome_status':'not_configured'}
+                partial=root/f'{slot}-stopped.ndjson'
+                partial_records=(header,samples[0],partial_footer,
+                    {'type':'finalization','state':'committed','algorithm':'close-then-rename-v1'})
+                partial.write_text(''.join(json.dumps(r)+'\n' for r in partial_records))
+                rejected=subprocess.run([sys.executable,str(MODULE),'record',str(bundle),'--slot',slot,
+                    '--state','completed','--export',str(partial),'--session-id',header['id']],
+                    capture_output=True,text=True)
+                self.assertNotEqual(rejected.returncode,0)
+                self.assertIn('fixed planned word/attempt budget',rejected.stderr)
                 footer={'type':'footer','count':32,'ones':512,'reason':'completed','end_us':start+1_700_000,'attempts':32,
                     'rejected_reads':0,'missed_slots':0,'acquisition_fault':False,
                     'acquisition_recovered':False,'io_failed':False,'color_choices_scheduled':0,
@@ -218,6 +317,96 @@ class StudyWorkflowTests(unittest.TestCase):
             self.assertEqual(result['analysis']['mean_intention_minus_control'],0)
             self.assertEqual(result['analysis']['randomization_test']['p_value'],1)
             self.assertTrue(result['synthetic_data'])
+            self.assertIn('SYNTHETIC',result['analysis']['interpretation'])
+
+    def test_locked_color_requests_and_paired_color_analysis_recompute_offline(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); apparatus=root/'apparatus.json'; apparatus.write_text('{"synthetic":true}\n')
+            plan=color_plan_fixture(hashlib.sha256(apparatus.read_bytes()).hexdigest())
+            plan_path=root/'plan.json'; plan_path.write_text(json.dumps(plan)); bundle=root/'bundle'
+            initialized=subprocess.run([sys.executable,str(MODULE),'init-bundle',str(plan_path),
+                '--apparatus',str(apparatus),'--directory',str(bundle),'--seed','4'*64],
+                capture_output=True,text=True)
+            self.assertEqual(initialized.returncode,0,initialized.stderr)
+            plan_hash=study.validate_plan(plan); allocation=study.load_json(bundle/'allocation.json')
+            commitment=study.verify_allocation(plan,allocation)
+            health={'algorithm':'health-v1-lsb-window-1024-run-64-balance-384-640',
+                'words':0,'ones':0,'run':0,'window_bits':0,'window_ones':0,
+                'last_valid':False,'last_bit':False,'failed':False}
+            for assignment in allocation['assignments']:
+                slot=assignment['slot_id']
+                subprocess.run([sys.executable,str(MODULE),'record',str(bundle),'--slot',slot,'--state','started'],
+                    check=True,capture_output=True,text=True)
+                issued=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                    capture_output=True,text=True)
+                self.assertEqual(issued.returncode,0,issued.stderr)
+                request=study.load_json(bundle/'requests'/(slot+'.json'))
+                self.assertEqual(request['color_outcome']['blocks'],2)
+                self.assertEqual(request['color_outcome']['words_per_block'],16)
+                sequence=assignment['sequence']; start=1_000_000+sequence*60_000_000
+                header={'type':'header','schema':2,'id':f'{sequence:016x}','firmware':'0.2.1','idf':'v6.1',
+                    'source':'esp32s3-hwrng-rf-no-sleep',
+                    'entropy_config':'Wi-Fi AP always active; WIFI_PS_NONE; no light sleep; 32-bit unmodified SDK RNG words (application output, not direct physical-noise measurements)',
+                    'algorithm':'net-bits-v1-lsb-first','display_algorithm':'color-modes-v1',
+                    'display_replay':'fixed_color_choices_and_raw_bits; complete LED rendering trace not recorded',
+                    'condition':assignment['condition'],'direction':'high','protocol':plan['protocol_id'],
+                    'client_utc':'2026-12-08T00:00:00Z','clock':'monotonic microseconds; client UTC is unverified',
+                    'planned_samples':32,'planned_attempts':32,'start_us':start,'initial_hue':180,
+                    'settings':plan['apparatus']['settings'],'color_outcome':{
+                        **request['color_outcome'],'choice_attempt_position':'first_attempt_per_block'},
+                    'color_mode_initial_state':{'mode':9,'palette_version':'open-mind-lamp-palette-v1',
+                        'state':'await_fixed_scored_choice','palette_index':None,'saturation':0,'level':0,
+                        'words_in_step':0,'pending_net':0},
+                    'health_initial_state':dict(health),
+                    'provenance':{'complete_at_acquisition':False,'synthetic_data':True,
+                        'source_commit':'0'*40,'sdk_commit':'1'*40,'source_dirty':False,
+                        'firmware_elf_sha256':'a'*64,'firmware_elf_hash_chars':64,
+                        'dependency_lock_sha256':'b'*64,'build_config_sha256':'c'*64,'device_id':'d'*64,
+                        'boot_id':'1234abcd','physical_model':plan['apparatus']['board_model'],
+                        'pcb_revision_observed':plan['apparatus']['pcb_revision'],
+                        'raw_word_definition':'unmodified SDK RNG words returned by application; not direct physical-noise measurements'},
+                    'study':{**request['study'],'status':'synthetic_test'},
+                    'walk_initial_state':{'target_hue':180,'rendered_hue':180,'pending_net':0,
+                        'pending_samples':0,'window_id':0},
+                    'walk_reset':{'reason':'trial_start','reset_count':sequence,'boot_id':'1234abcd'}}
+                stream=[]; choices=[]; event_seq=0; words=[]
+                for attempt in range(32):
+                    word=(0xffffffff if assignment['condition']=='intention' and attempt%16==0 else 0xaaaaaaaa)
+                    words.append(word)
+                    if attempt%16==0:
+                        index=word&7; hit=index==plan['color_outcome']['target_index']
+                        choice={'type':'color_choice','seq':event_seq,'block':attempt//16,
+                            'attempt_i':attempt,'t_us':(attempt+1)*50000,'status':'recorded',
+                            'color_index':index,'hit':hit,'reason':None}
+                        choices.append(choice); stream.append(choice)
+                        event_seq+=1
+                    stream.append({'type':'sample','i':attempt,'attempt_i':attempt,
+                        't_us':(attempt+1)*50000,'word':word,'late_us':0,'missed_slots':0,'healthy':True})
+                sample_records=[r for r in stream if r['type']=='sample']
+                consistent,health=study.analyze.replay_versioned_health(sample_records,health)
+                self.assertTrue(consistent)
+                health['algorithm']='health-v1-lsb-window-1024-run-64-balance-384-640'
+                records=[header,*stream,
+                    {'type':'footer','count':32,'ones':sum(w.bit_count() for w in words),
+                     'reason':'completed','end_us':start+1_800_000,'attempts':32,
+                     'rejected_reads':0,'missed_slots':0,'acquisition_fault':False,
+                     'acquisition_recovered':False,'io_failed':False,
+                     'color_choices_scheduled':2,'color_choices_recorded':2,
+                     'color_choices_missed':0,
+                     'color_hits':2 if assignment['condition']=='intention' else 0,
+                     'color_outcome_status':'scheduled_attempt_budget_reached'},
+                    {'type':'finalization','state':'committed','algorithm':'close-then-rename-v1'}]
+                export=root/(slot+'.ndjson')
+                export.write_text(''.join(json.dumps(item)+'\n' for item in records))
+                completed=subprocess.run([sys.executable,str(MODULE),'record',str(bundle),'--slot',slot,
+                    '--state','completed','--export',str(export),'--session-id',header['id']],
+                    capture_output=True,text=True)
+                self.assertEqual(completed.returncode,0,completed.stderr)
+            result=study.verify_bundle(bundle)
+            self.assertTrue(result['synthetic_data'])
+            self.assertEqual(result['analysis']['method'],'paired-color-hit-fraction-randomization-v1')
+            self.assertEqual(result['analysis']['mean_intention_minus_control'],1.0)
+            self.assertEqual(result['analysis']['randomization_test']['p_value'],.25)
             self.assertIn('SYNTHETIC',result['analysis']['interpretation'])
 
 

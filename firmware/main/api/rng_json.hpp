@@ -2,6 +2,7 @@
 #include "entropy/diagnostics.hpp"
 #include "entropy/interface.hpp"
 #include "lighting/color.hpp"
+#include "experiments/provenance.hpp"
 #include "cJSON.h"
 namespace oml {
 cJSON* rng_json(const RngDiagnostics&,const Walk&,const Settings&,const Health&,
@@ -14,9 +15,13 @@ struct TraceSnapshot {
     Settings settings;
     Health health;
     RenderedColor color;
+    ColorModes color_modes;
+    SessionProvenance provenance;
+    cJSON* session_status=nullptr;
     uint32_t latest_word=0, revision=0;
-    bool ready=false, calibration_active=false, experiment_active=false;
+    bool ready=false, provenance_valid=false, calibration_active=false, experiment_active=false;
     int64_t now_us=0;
+    ~TraceSnapshot() { cJSON_Delete(session_status); }
 };
 cJSON* trace_json(const TraceSnapshot&,uint64_t after);
 cJSON* trace_metadata_json(const TraceSnapshot&);

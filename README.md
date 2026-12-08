@@ -12,15 +12,17 @@ and matched control conditions. Psychokinetic influence is **not scientifically
 established**. This project makes the measurements and assumptions inspectable;
 it does not interpret unusual results as evidence of a particular cause.
 
-## Status: 0.2.1 hardware-validation candidate
+## Status: 0.3.0-dev.1 software-validation candidate
 
 Implemented and cross-compiled with pinned **ESP-IDF 6.1**. Host C++ invariants,
 independent Python statistics/auditing, shell checks and real Chromium/Firefox
 browser workflows are supplied. The 0.1.0 firmware has booted on the connected
 board. The user subsequently deployed 0.2.0 and confirmed physical channel-order
 calibration; that saved calibration remains authoritative. PCB revision remains
-unknown. The 0.2.1 live-entropy diagnostics await authorized deployment and bounded
-hardware validation. Thermal/power measurements and broader acceptance remain required before a
+unknown. The currently running device remains on firmware 0.2.1; this distinct
+0.3.0-dev.1 source build has not been flashed. Live-entropy and session-integrity
+changes await separately authorized deployment and bounded hardware validation.
+Thermal/power measurements and broader acceptance remain required before a
 hardware-qualified release. See [validation](docs/validation.md).
 
 ## Print your lamp
@@ -37,21 +39,27 @@ packager; no release download has been published.
 
 ## Experiment and physical-check checklist
 
-- Ordinary lamp sessions and fixed-color scores are exploratory; file labels are
-  not source authentication. The host CLI can create a validated paired-block
-  bit-study bundle, then the browser can load its assigned request. External
-  registration is still needed; Duo/Color Outcome are not in that confirmatory
-  workflow. See the [study workflow](docs/study-workflow.md).
+- Ordinary, unallocated sessions remain exploratory; file labels are not source
+  authentication. The host CLI can create paired-block bit or fixed-color study
+  bundles, then the browser loads only the assigned request. External registration
+  is still required; the software Duo transport is informational only and has
+  not been validated between physical boards. See the
+  [study workflow](docs/study-workflow.md).
 - Records are saved on the lamp until exported. Verify the export before any
   explicit clear. A failed integrity check means do not treat the trial as
   confirmatory; retain it and investigate.
 - Recompute a single export with `python3 analysis/src/analyze.py trial.ndjson`;
   verify/recompute a locked bundle with its archived
   `source/analysis/src/study.py verify-bundle .` command.
+- For authorized schema-2 display replay, collect a read-only trace with
+  `python3 tools/collect_trace.py --output /tmp/lamp-trace.ndjson` (enter the
+  admin token privately at the prompt),
+  then run `python3 analysis/src/replay_display_trace.py /tmp/lamp-trace.ndjson`.
+  A sequence gap fails replay rather than filling missing frames.
 - Physical AP/recovery, fault retention, full-length export, interruption,
   current/temperature and calibrated optical checks remain to be performed.
   Solo is provisionally assembled and powered; final screws are pending. Duo is
-  unassembled; Duo board pairing/telemetry is not implemented. Enclosure
+  unassembled; Duo board pairing/telemetry awaits two-board physical validation. Enclosure
   availability does not imply software or physical pairing.
 
 ## Features

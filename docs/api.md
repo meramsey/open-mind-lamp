@@ -39,6 +39,9 @@ must be integral. Responses are JSON except NDJSON export. All responses use
 | GET | `/api/export` | Inactive saved trial as `application/x-ndjson` attachment |
 | POST | `/api/wifi` | `{"ssid":"name","password":"password"}`; 1–32 SSID bytes, 8–63 password bytes, WPA2-compatible; denied during trial |
 | POST | `/api/wifi/recover` | `{}`; forget home Wi-Fi; AP/data retained; denied during trial |
+| GET | `/api/duo` | role, peer, remote boot/session/sequence, counters, link freshness and error state; never returns the link key |
+| POST | `/api/duo/config` | `{"role":"measurement_light"|"details_display","peer_mac":"12 hex digits","link_key":"32 hex digits"}`; both boards require reciprocal peer MAC and the same 128-bit key; denied during trial/calibration |
+| POST | `/api/duo/unpair` | `{}`; remove the local peer/key config only; the second board must be unpaired separately |
 | POST | `/api/calibration/start` | `{}`; temporary 2%-PWM wiring test; denied during trial or an active calibration |
 | POST | `/api/calibration/observe` | `{"run_id":1,"step":0,"observed":"red"}`; current presented frame only; primary inference followed by seven-color verification |
 | POST | `/api/calibration/save` | `{"run_id":1,"step":10}`; persist proposed order only after seven verification matches and final presented frame |

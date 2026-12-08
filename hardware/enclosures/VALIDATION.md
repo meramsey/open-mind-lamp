@@ -9,8 +9,9 @@ archive and its internal inventory are recorded in `import_provenance.json`.
 The user reports printing the Solo shade, lamp carrier, and keeper, then
 provisionally assembling and powering Solo successfully. Final screws are not
 yet installed. Full measured fit/cable clearance, electrical/current, thermal
-and calibrated optical acceptance remain pending. Duo is unassembled and its
-pairing/telemetry is not implemented by CAD availability. Two boards may use one
+and calibrated optical acceptance remain pending. Duo is unassembled; the
+software pairing/telemetry implementation has not been validated between physical
+boards. Two boards may use one
 external dual-port 5 V supply via separate USB leads; record the actual supply
 and cable arrangement in an [apparatus manifest](apparatus_manifest.json).
 

@@ -21,8 +21,8 @@
 namespace oml {
 struct SessionProvenance {
     char device_id[65]{};
-    char firmware_image_sha256[65]{};
-    size_t firmware_image_hash_chars=0;
+    char firmware_elf_sha256[65]{};
+    size_t firmware_elf_hash_chars=0;
     const char* source_commit=OML_SOURCE_COMMIT;
     const char* sdk_commit=OML_SDK_COMMIT;
     const char* dependency_sha256=OML_DEPENDENCY_SHA256;

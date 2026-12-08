@@ -211,7 +211,7 @@ def replay_versioned_health(samples, initial):
 
 def validate_provenance(provenance):
     required = {'complete_at_acquisition', 'synthetic_data', 'source_commit', 'sdk_commit', 'source_dirty',
-                'firmware_image_sha256', 'firmware_image_hash_chars', 'dependency_lock_sha256', 'build_config_sha256',
+                'firmware_elf_sha256', 'firmware_elf_hash_chars', 'dependency_lock_sha256', 'build_config_sha256',
                 'device_id', 'boot_id', 'physical_model', 'pcb_revision_observed',
                 'raw_word_definition'}
     if not isinstance(provenance, dict) or provenance.keys() != required:
@@ -219,19 +219,19 @@ def validate_provenance(provenance):
     if (type(provenance['complete_at_acquisition']) is not bool or type(provenance['synthetic_data']) is not bool or
             type(provenance['source_dirty']) is not bool):
         raise ValueError('Invalid schema-2 provenance flags')
-    for key in ('source_commit', 'sdk_commit', 'firmware_image_sha256', 'dependency_lock_sha256',
+    for key in ('source_commit', 'sdk_commit', 'firmware_elf_sha256', 'dependency_lock_sha256',
                 'build_config_sha256', 'device_id', 'boot_id', 'physical_model',
                 'pcb_revision_observed', 'raw_word_definition'):
         if not isinstance(provenance[key], str):
             raise ValueError(f'Invalid schema-2 provenance type: {key}')
-    hash_chars=provenance['firmware_image_hash_chars']
-    hash_unavailable=(hash_chars==0 and provenance['firmware_image_sha256']=='' and
+    hash_chars=provenance['firmware_elf_hash_chars']
+    hash_unavailable=(hash_chars==0 and provenance['firmware_elf_sha256']=='' and
                       provenance['complete_at_acquisition'] is False)
     if (not hash_unavailable and (not integer(hash_chars,16,64) or hash_chars%2 or
-            len(provenance['firmware_image_sha256'])!=hash_chars)):
+            len(provenance['firmware_elf_sha256'])!=hash_chars)):
         raise ValueError('Invalid firmware image hash length declaration')
-    if provenance['firmware_image_sha256'] and not re.fullmatch(r'[0-9a-f]+',provenance['firmware_image_sha256']):
-        raise ValueError('Invalid firmware image hash prefix')
+    if provenance['firmware_elf_sha256'] and not re.fullmatch(r'[0-9a-f]+',provenance['firmware_elf_sha256']):
+        raise ValueError('Invalid firmware ELF hash prefix')
     for key in ('dependency_lock_sha256', 'build_config_sha256', 'device_id'):
         if provenance[key] and not re.fullmatch(r'[0-9a-f]{64}', provenance[key]):
             raise ValueError(f'Invalid schema-2 hash field: {key}')
@@ -245,8 +245,8 @@ def validate_provenance(provenance):
         raise ValueError('Unsupported schema-2 raw-word declaration')
     return bool(provenance['complete_at_acquisition'] and not provenance['synthetic_data'] and not provenance['source_dirty'] and
                 provenance['source_commit'] != 'unknown' and provenance['sdk_commit'] != 'unknown' and
-                provenance['firmware_image_hash_chars']==64 and all(provenance[key] for key in
-                ('firmware_image_sha256', 'dependency_lock_sha256', 'build_config_sha256', 'device_id', 'boot_id')))
+                provenance['firmware_elf_hash_chars']==64 and all(provenance[key] for key in
+                ('firmware_elf_sha256', 'dependency_lock_sha256', 'build_config_sha256', 'device_id', 'boot_id')))
 
 
 def audit(path, recover_truncated=False):
@@ -533,8 +533,9 @@ def audit(path, recover_truncated=False):
     if reason == 'completed' and not raw_complete and not (schema==2 and header['planned_attempts'] is not None):
         raise ValueError('Completed trial has wrong sample count')
     sample_failure = any(not sample['healthy'] for sample in samples)
-    if (reason == 'health_failure') != sample_failure:
-        raise ValueError('Footer health reason contradicts sample health flags')
+    footer_health_reason_consistent=(reason == 'health_failure') == sample_failure
+    if schema==1 and not footer_health_reason_consistent:
+        raise ValueError('Legacy footer health reason contradicts sample health flags')
     if schema == 1:
         health_contradiction = sample_failure or observed_health_contradiction(samples)
         health_consistent = False if health_contradiction else None
@@ -545,11 +546,16 @@ def audit(path, recover_truncated=False):
         finalization_ok = None
         provenance_ok = False
         health_final_state = None
+        health_replay_agrees = None
+        health_failed = sample_failure
     else:
-        health_consistent,health_final_state = replay_versioned_health(samples,health_initial)
-        health_contradiction = not health_consistent
+        health_replay_agrees,health_final_state = replay_versioned_health(samples,health_initial)
+        health_consistent=health_replay_agrees
+        health_failed=health_final_state['failed']
+        health_contradiction = not health_replay_agrees
         health_balance = 'replayed_exact_initial_window_state'
-        integrity = 'contradicted_by_replay' if health_contradiction else 'consistent_with_recorded_health_state'
+        integrity = ('contradicted_by_replay' if health_contradiction else
+            ('health_failure_replayed' if health_failed else 'consistent_with_recorded_health_state'))
         rejected_events=[event for event in events if event['kind']=='acquisition_rejected']
         source_faults=[event for event in events if event['kind']=='source_unready']
         recoveries=[event for event in events if event['kind']=='acquisition_recovered']
@@ -590,14 +596,14 @@ def audit(path, recover_truncated=False):
                 ('scheduled_attempt_budget_reached' if attempts>=header['planned_attempts'] else 'interrupted_before_budget'))
             if footer['color_outcome_status']!=expected_color_status:
                 raise ValueError('Footer color-outcome schedule status is inconsistent')
-        fault=event_fault or (footer is not None and footer['io_failed']) or reason in ('entropy_unavailable','storage_error')
+        fault=(event_fault or (footer is not None and footer['io_failed']) or
+            reason in ('entropy_unavailable','storage_error','health_failure') or health_failed or
+            sample_failure or health_contradiction)
         if fault: integrity='failed_session_integrity'
         finalization_ok=finalization is not None
         if finalization_ok and (footer is None or footer['io_failed'] or reason=='storage_error'):
             raise ValueError('Committed finalization contradicts footer storage status')
         provenance_ok=provenance_complete
-    if footer and reason == 'health_failure' and schema == 2 and not health_contradiction:
-        raise ValueError('Health-failure footer is not reproduced by versioned health state')
     confirmatory=False # No standalone exporter currently verifies a locked study plan/allocation bundle.
     health_or_fault = health_contradiction or (fault if schema==2 else False)
     synthetic_data=bool(schema==2 and header['provenance']['synthetic_data'])
@@ -620,15 +626,18 @@ def audit(path, recover_truncated=False):
                 'color_index':choice['color_index'],'hit':choice['hit'],'budget_complete':block_complete})
         exact_ready=(reason=='completed' and len(color_choices)==color_plan['blocks'] and
             all(item['status']=='recorded' and item['budget_complete'] for item in block_reports) and
-            schedule_complete and not fault and health_consistent and finalization_ok and not synthetic_data)
+            schedule_complete and not fault and health_consistent and finalization_ok)
         color_outcome_result={'schema':'fixed-eight-way-color-score-v1',
             'palette_version':color_plan['palette_version'],'target_index':color_plan['target_index'],
             'target_name':named_palette_name(color_plan['target_index']),
             'sidedness':color_plan['sidedness'],'scheduled_blocks':color_plan['blocks'],
+            'words_per_block':color_plan['words_per_block'],'choice_attempt_position':color_plan['choice_attempt_position'],
             'recorded_choices':sum(c['status']=='recorded' for c in color_choices),
             'missed_choices':sum(c['status']=='missed' for c in color_choices),
             'hits':sum(c['status']=='recorded' and c['hit'] for c in color_choices),
             'blocks':block_reports,'exact_score_computable':exact_ready,
+            'inferentially_eligible':bool(exact_ready and provenance_ok and not synthetic_data and
+                study_status=='locked_confirmatory'),
             'assumption':'Independent uniform 32-bit unmodified SDK words imply an unbiased low-three-bit index; file labels do not authenticate a physical source.',
             'interpretation':'Scored choices are fixed by attempt index, not by display saturation or participant observation; misses remain in the schedule.'}
         color_outcome_result['statistics']=(color_binomial_statistics(color_plan['blocks'],
@@ -645,6 +654,8 @@ def audit(path, recover_truncated=False):
         reason=reason,count=len(samples),structural_valid=True,raw_count_complete=raw_complete,
         attempts=attempts,schedule_complete=schedule_complete,
         acquisition_integrity=integrity,health_consistent=health_consistent,
+        health_replay_agrees=health_replay_agrees,health_failed=health_failed,
+        health_failure_reason_consistent=footer_health_reason_consistent,
         health_window_balance=health_balance,provenance_complete=provenance_ok,
         protocol_eligibility=('unknown_schema1_protocol_not_independently_verified' if schema==1 else
                               'not_established_without_verified_study_bundle'),fixed_n_eligible=confirmatory,

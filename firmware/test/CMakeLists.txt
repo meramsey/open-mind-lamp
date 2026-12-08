@@ -42,8 +42,16 @@ target_link_libraries(pipeline_test PRIVATE color_test_support)
 add_test(NAME entropy_pipeline COMMAND pipeline_test)
 add_executable(pipeline_fixture pipeline_fixture.cpp)
 target_link_libraries(pipeline_fixture PRIVATE color_test_support)
+add_executable(display_modes_fixture display_modes_fixture.cpp)
+target_link_libraries(display_modes_fixture PRIVATE color_test_support)
+add_executable(duo_test duo_test.cpp)
+target_compile_features(duo_test PRIVATE cxx_std_17)
+target_compile_options(duo_test PRIVATE -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
+target_link_options(duo_test PRIVATE -fsanitize=undefined)
+add_test(NAME duo_protocol COMMAND duo_test)
 
-add_executable(session_writer_fixture session_writer_fixture.cpp ../main/experiments/session.cpp)
+add_executable(session_writer_fixture session_writer_fixture.cpp
+    ../main/experiments/session.cpp ../main/lighting/core.cpp)
 target_compile_features(session_writer_fixture PRIVATE cxx_std_17)
 target_include_directories(session_writer_fixture PRIVATE stubs ../main ${cjson_SOURCE_DIR})
 target_link_libraries(session_writer_fixture PRIVATE cjson)
@@ -54,4 +62,5 @@ target_link_options(session_writer_fixture PRIVATE -fsanitize=undefined)
 add_test(NAME session_writer COMMAND session_writer_fixture
     "${CMAKE_CURRENT_BINARY_DIR}/session-writer.ndjson"
     "${CMAKE_CURRENT_BINARY_DIR}/session-color.ndjson"
-    "${CMAKE_CURRENT_BINARY_DIR}/session-color-interrupted.ndjson")
+    "${CMAKE_CURRENT_BINARY_DIR}/session-color-interrupted.ndjson"
+    "${CMAKE_CURRENT_BINARY_DIR}/session-health-failure.ndjson")

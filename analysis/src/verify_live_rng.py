@@ -16,6 +16,7 @@ import urllib.request
 
 HARDWARE = 'esp32s3-hwrng-rf-no-sleep'
 TEST_ONLY = 'deterministic-diagnostic-TEST-ONLY'
+TRACE_CONTRACT = 'raw-attempts-commits-and-transmitted-frames-v1'
 
 
 def close(a, b):
@@ -62,46 +63,129 @@ def check_frame(snapshot):
     require(c['rendered_at_us'] <= snapshot['captured_at_us'], 'Frame is from the future')
 
 
+def check_trace_frame(event):
+    require(event['transmission_success'], 'A failed LED transmission occurred in the captured replay segment')
+    frame=event['frame']; settings=event['render_settings']; step=event['walk_render']
+    require(frame['mode_id']==1 and frame['mode']=='walk', 'Bounded live verifier only certifies normal Walk mode')
+    require(step['dt_ms']>=0 and step['smoothing_ms']==settings['smoothing_ms'],
+            'Frame render timing/settings are inconsistent')
+    delta=(step['target']-step['before']+180)%360-180
+    alpha=1 if step['smoothing_ms']<=0 else -math.expm1(-step['dt_ms']/step['smoothing_ms'])
+    rendered=(step['before']+delta*alpha)%360
+    require(close(rendered,step['after']) and close(step['after'],frame['walk_hue']) and
+            close(frame['logical_hue'],frame['walk_hue']),
+            'Recorded frame does not replay from actual render inputs')
+    require(close(frame['brightness'],settings['brightness']) and
+            close(frame['saturation'],settings['saturation']), 'Frame palette settings changed unexpectedly')
+    hue=frame['logical_hue']/60; saturation=frame['saturation']
+    chroma=saturation; x=chroma*(1-abs(hue%2-1)); m=1-chroma
+    sectors=[(chroma,x,0),(x,chroma,0),(0,chroma,x),(0,x,chroma),(x,0,chroma),(chroma,0,x)]
+    channels=sectors[int(hue)]; gains=[settings['gain_red'],settings['gain_green'],settings['gain_blue']]
+    rgb=[int(math.floor(min(32,max(0,(component+m)**2.2*frame['brightness']*gain*255))+.5))
+         for component,gain in zip(channels,gains)]
+    if not frame['lit_pixels']: rgb=[0,0,0]
+    require(frame['commanded_rgb']==rgb,'Recorded frame command does not match HSV/gamma/gain replay')
+    expected_wire=rgb if settings['rgb_order'] else [rgb[1],rgb[0],rgb[2]]
+    require(frame['wire_bytes']==expected_wire,'Recorded RMT wire bytes do not match channel order')
+    require(event['settings']==settings and event['revision']>=0 and event['frame_id']>=1,
+            'Frame build/settings identity is incomplete')
+
+
 def verify(snapshots, allow_test=False):
     require(bool(snapshots), 'Empty trace')
     first = snapshots[0]
     source = first['source']
     require(source == HARDWARE or (allow_test and source == TEST_ONLY), 'Not an accepted hardware trace (test fixtures require explicit offline permission)')
-    seq = sample_id = window = target = None
+    seq = sample_id = attempt_id = window = target = None
     known = False; count = net = 0; previous_time = -1; previous_frame = -1
-    samples = windows = frames = 0; movement_windows = 0; partial_windows = 0
+    samples = windows = snapshots_checked = frames = 0; movement_windows = 0; partial_windows = 0
     directions = dict(positive=0, negative=0, zero=0); words = set(); frame_ids = set()
     targets = []
     last_word = None
+    health_run=health_bits=health_ones_in_window=0; health_last_valid=health_last_bit=health_failed=False
     for snapshot in snapshots:
-        require(snapshot['type'] == 'rng_pipeline_trace' and snapshot['schema'] == 1 and snapshot['experimental_record'] is False,
-                'Not a schema-1 read-only diagnostic trace')
+        require(snapshot['type'] == 'rng_pipeline_trace' and snapshot['schema'] == 2 and
+                snapshot['experimental_record'] is False and
+                snapshot['trace_contract']==TRACE_CONTRACT,
+                'Not a supported schema-2 complete display/transmission diagnostic trace')
         require(snapshot['source'] == source and snapshot['boot_id'] == first['boot_id'], 'Source changed or device rebooted')
         require(snapshot['revision'] == first['revision'] and snapshot['settings'] == first['settings'],
                 'Settings/walk reset changed during capture; retry with stable settings')
+        snapshots_checked+=1
         rng = snapshot['rng']; sensitivity = snapshot['settings']['sensitivity']
         require(rng['source'] == source and rng['ready'] and not rng['health_failed'], 'Entropy gate/health was not continuously reported ready')
         require(rng['rejected_reads'] == first['rng']['rejected_reads'], 'Entropy gate rejected acquisitions during capture; continuous readiness not verified')
         check_frame(snapshot)
         require(snapshot['color']['frame_id'] >= previous_frame, 'Frame sequence moved backwards')
-        previous_frame = snapshot['color']['frame_id']; frame_ids.add(previous_frame); frames += 1
+        previous_frame = snapshot['color']['frame_id']; frame_ids.add(previous_frame)
+        if seq is None:
+            if snapshot['events'] and snapshot['events'][0]['kind']=='reset':
+                require(snapshot['events'][0]['kind']=='reset' and
+                        snapshot['events'][0]['seq']==snapshot['reset_seq'],
+                        'Trace does not contain its retained reset boundary')
+            else:
+                checkpoint=snapshot.get('replay_checkpoint')
+                require(isinstance(checkpoint,dict) and checkpoint['event_seq']==snapshot['latest_seq'],
+                        'Trace lacks an atomic initial walk/health/display checkpoint')
+                require(checkpoint['source_ready'] and checkpoint['led_transmission_valid'] and
+                        not checkpoint['health_state']['failed'],
+                        'Initial checkpoint is not ready for a clean live Walk check')
+                seq=checkpoint['event_seq']; previous_time=checkpoint['captured_at_us']
+                sample_id=checkpoint['health_state']['words']; attempt_id=checkpoint['attempt_id']-1
+                target=checkpoint['target_hue']; window=checkpoint['window_id']
+                count=checkpoint['pending_samples']; net=checkpoint['pending_net']; known=(count==0)
+                partial_windows=int(count>0); last_word=checkpoint['latest_word']
+                targets.append((checkpoint['captured_at_us'],target))
+                previous_frame=checkpoint['last_transmitted_frame']['frame_id']
+                events_to_replay=[event for event in snapshot['events'] if event['seq']>seq]
+                snapshot=dict(snapshot)
+                snapshot['events']=events_to_replay
         for e in snapshot['events']:
             require(seq is None or e['seq'] == seq + 1, 'Trace event gap/duplicate: poll faster or shorten busy intervals; incomplete proof rejected')
             require(e['at_us'] >= previous_time and e['at_us'] <= snapshot['captured_at_us'], 'Nonmonotonic event time')
             previous_time = e['at_us']; seq = e['seq']
             if e['kind'] == 'reset':
                 require(samples == 0 and windows == 0, 'Walk reset occurred during capture')
+                require(e['at_us']>=0 and e['attempt_id']>=0 and e['health_state']['failed'] is False,
+                        'Invalid reset boundary/continuous health state')
                 target = e['target_after']; window = 0; known = True; count = net = 0
                 targets.append((e['at_us'], target))
                 sample_id = e['sample_id']
+                attempt_id=e['attempt_id']-1
                 last_word = None
+                health=e['health_state']
+                require(health['algorithm']=='health-v1-lsb-window-1024-run-64-balance-384-640' and
+                        not health['failed'],'Unsupported or failed continuous health reset state')
+                health_run=health['run']; health_bits=health['window_bits'];
+                health_ones_in_window=health['window_ones']
+                health_last_valid=health['last_valid']; health_last_bit=health['last_bit']; health_failed=False
             elif e['kind'] == 'sample':
                 word = e['word']
                 require(type(word) is int and 0 <= word <= 0xffffffff, 'Invalid uint32 sample')
                 expected_net = 2*bin(word).count('1')-32
-                require(e['net'] == expected_net and e['healthy'] is True and e['applied'] is True, 'Sample contribution/health mismatch')
+                require(e['net'] == expected_net and type(e['healthy']) is bool and type(e['applied']) is bool,
+                        'Sample contribution/health metadata is malformed')
                 require(sample_id is None or e['sample_id'] == sample_id + 1, 'Successful sample sequence gap')
+                require(attempt_id is None or e['attempt_id']==attempt_id+1,'Acquisition attempt sequence gap')
                 sample_id = e['sample_id']
+                attempt_id=e['attempt_id']
+                for bit_index in range(32):
+                    bit=(word>>bit_index)&1
+                    health_run=health_run+1 if health_last_valid and bit==health_last_bit else 1
+                    health_last_valid=True; health_last_bit=bool(bit)
+                    health_failed|=health_run>=64
+                    health_bits+=1; health_ones_in_window+=bit
+                    if health_bits==1024:
+                        health_failed|=health_ones_in_window<384 or health_ones_in_window>640
+                        health_bits=health_ones_in_window=0
+                require(e['healthy']==(not health_failed),'Recorded sample health differs from exact continuous replay')
+                require(e['settings']==snapshot['settings'] and e['revision']==snapshot['revision'],
+                        'Acquisition settings changed inside the stable verification trace')
+                require(e['applied']==(e['healthy'] and e['settings']['mode']!=9),
+                        'Sample walk-membership disposition differs from fixed color contract')
+                if e['applied']: require(e['application_reason']=='','Applied word has an application-exclusion reason')
+                elif e['healthy']: require(e['application_reason']=='fixed_color_scored_word','Scored color word was not identified')
+                else: require(e['application_reason']=='health_failure','Trigger word lacks the health-failure reason')
                 last_word = word
                 if window is None: window = e['window_id']
                 require(e['window_id'] == window, 'Sample in unexpected accumulation window')
@@ -118,13 +202,26 @@ def verify(snapshots, allow_test=False):
                     require(e['samples'] >= count, 'Partial first window accounting mismatch')
                     partial_windows += 1
                 require(target is None or close(target, e['target_before']), 'Target changed without a commit')
-                predicted = (e['target_before'] + e['net']*sensitivity) % 360
+                require(close(e['sensitivity'],sensitivity),'Commit used an unexpected sensitivity')
+                predicted = (e['target_before'] + e['net']*e['sensitivity']) % 360
                 require(close(predicted, e['target_after']), 'RNG increments do not predict target hue')
                 target = e['target_after']; window += 1; known = True; count = net = 0
                 if not targets: targets.append((-1, e['target_before']))
                 targets.append((e['at_us'], target))
                 require(sample_id is None or sample_id == e['sample_id'], 'Commit sample cursor mismatch')
                 sample_id = e['sample_id']
+            elif e['kind']=='frame':
+                require(e['revision']==snapshot['revision'] and e['settings']==snapshot['settings'],
+                        'Settings changed during stable live validation')
+                check_trace_frame(e)
+                if target is not None:
+                    require(close(e['walk_render']['target'],target),'Frame target is not the latest actual walk target')
+                frame_ids.add(e['frame_id']); frames+=1
+            elif e['kind']=='settings':
+                require(e['revision']==snapshot['revision'] and e['settings']==snapshot['settings'],
+                        'Settings mutation during live validation; retry from a stable configuration')
+            elif e['kind']=='rejected':
+                raise ValueError('Rejected hardware acquisition occurred; readiness/fault integrity failed')
             else:
                 raise ValueError('Unknown trace event')
         require(seq is not None and seq == snapshot['latest_seq'], 'Trace response omitted events')
@@ -145,14 +242,15 @@ def verify(snapshots, allow_test=False):
     require(movement_windows > 0, 'Only zero-net windows observed; capture longer, without treating neutral randomness as a fault')
     return dict(source=source, experimental_record=False, successful_samples_checked=samples,
                 complete_windows_checked=windows, initial_partial_windows_skipped=partial_windows,
-                directions=directions, distinct_words=len(words), snapshots_checked=frames,
+                directions=directions, distinct_words=len(words), snapshots_checked=snapshots_checked,
+                rendered_events_checked=frames,
                 transmitted_frames_seen=len(frame_ids),
                 result='PASS: raw increments predict targets; normal-Walk LED commands match rendered hues',
                 limitation='Software causality under the SDK/RF contract; not optical measurement or independent proof of physical entropy.')
 
 
 def collect(url, token, seconds=15, interval=.5):
-    snapshots = []; cursor = 0; started = time.monotonic()
+    snapshots = []; cursor = 2**64-1; started = time.monotonic()
     while time.monotonic()-started < seconds:
         request = urllib.request.Request(url.rstrip('/') + f'/api/rng/trace?after={cursor}',
                                          headers={'Authorization': f'Bearer {token}'})
@@ -162,6 +260,13 @@ def collect(url, token, seconds=15, interval=.5):
         snapshot = json.loads(raw)
         require(snapshot.get('source') == HARDWARE, 'Live endpoint is not the production hardware source')
         check_frame(snapshot)  # fail early on mode/active-trial mismatches; never alter the lamp
+        if not snapshots:
+            cursor=snapshot['latest_seq']
+            require(snapshot['replay_checkpoint']['event_seq']==cursor,
+                    'Initial read-only checkpoint is inconsistent')
+        elif snapshot['latest_seq']>cursor:
+            require(snapshot['oldest_seq']<=cursor+1,
+                    'RAM trace ring overflowed between polls; live verification is incomplete')
         snapshots.append(snapshot)
         if snapshot['events']: cursor = snapshot['events'][-1]['seq']
         time.sleep(min(interval, max(0, seconds-(time.monotonic()-started))))
@@ -177,8 +282,8 @@ def main():
     parser.add_argument('--offline', type=Path)
     parser.add_argument('--allow-test-fixture', action='store_true', help='Offline deterministic fixtures only, never a hardware validation claim')
     args = parser.parse_args()
-    if not 5 <= args.seconds <= 120 or not .1 <= args.interval <= 2:
-        parser.error('Bounded capture requires 5–120 seconds and 0.1–2 seconds polling interval')
+    if not 5 <= args.seconds <= 120 or not .1 <= args.interval <= .5:
+        parser.error('Bounded capture requires 5–120 seconds and 0.1–0.5 seconds polling interval')
     if args.allow_test_fixture and not args.offline:
         parser.error('--allow-test-fixture is only valid with --offline')
     try:

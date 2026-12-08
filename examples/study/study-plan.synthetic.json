@@ -61,6 +61,7 @@
     "multiplicity": "none_single_primary_outcome",
     "interval_method": "paired-t95-table-then-asymptotic-v1"
   },
+  "color_outcome": null,
   "policies": {
     "stopping": "fixed_planned_sessions_no_outcome_stopping",
     "missing_data": "retain_missing_slots_no_replacements",
@@ -73,5 +74,13 @@
   "target_power": 0.8,
   "status": "pilot",
   "external_registration": null,
-  "analysis_environment": "Python 3.12 standard library; synthetic software example"
+  "analysis_environment": "Python 3.12 standard library; synthetic software example",
+  "power_calculation": {
+    "method": "paired-exact-randomization-monte-carlo-v1",
+    "replicates": 200,
+    "seed": "8888888888888888888888888888888888888888888888888888888888888888",
+    "missing_rate": 0.0,
+    "fault_rate": 0.0,
+    "exclusion_rate": 0.0
+  }
 }

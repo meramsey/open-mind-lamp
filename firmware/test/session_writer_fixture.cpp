@@ -88,7 +88,7 @@ cJSON* settings_json(const Settings& s) {
 }
 
 int main(int argc,char** argv) {
-    assert(argc==4);
+    assert(argc==5);
     std::filesystem::create_directories(OML_SESSION_BASE);
     std::filesystem::remove(oml::Session::path);
     std::filesystem::remove(oml::Session::partial_path);
@@ -112,8 +112,8 @@ int main(int argc,char** argv) {
     provenance.dependency_sha256="bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
     provenance.config_sha256="cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc";
     std::snprintf(provenance.device_id,sizeof(provenance.device_id),"%064d",1);
-    std::snprintf(provenance.firmware_image_sha256,sizeof(provenance.firmware_image_sha256),"%064d",2);
-    provenance.firmware_image_hash_chars=64;
+    std::snprintf(provenance.firmware_elf_sha256,sizeof(provenance.firmware_elf_sha256),"%064d",2);
+    provenance.firmware_elf_hash_chars=64;
     oml::HealthState initial_health;
     if (!session.start(request,settings,oml::hardware_source_name,settings.starting_hue,
                        initial_health,provenance,false,0x1234abcd,1)) {
@@ -130,8 +130,17 @@ int main(int argc,char** argv) {
     assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(after_status,"acquisition_fault")));
     assert(cJSON_GetObjectItemCaseSensitive(after_status,"rejected_reads")->valueint==1);
     cJSON_Delete(after_status); // Status polling reads but cannot clear the saved session fault.
-    for (int i=1;i<32;++i) {
-        now_us=100000+(i-1)*50000;
+    now_us=100000;
+    session.sample(0xaaaaaaaa,now_us,0,true,2);
+    now_us=125000;
+    session.rejected_read(now_us,0);
+    cJSON* after_second_rejection=session.status();
+    assert(cJSON_GetObjectItemCaseSensitive(after_second_rejection,"rejected_reads")->valueint==2);
+    cJSON_Delete(after_second_rejection);
+    now_us=150000;
+    session.sample(0xaaaaaaaa,now_us,0,true,1);
+    for (int i=3;i<32;++i) {
+        now_us=150000+(i-2)*50000;
         session.sample(0xaaaaaaaa,now_us,0,true,0);
     }
     cJSON* final=session.status();
@@ -139,13 +148,49 @@ int main(int argc,char** argv) {
     assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(final,"acquisition_fault")));
     assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(final,"acquisition_recovered")));
     assert(cJSON_GetObjectItemCaseSensitive(final,"count")->valueint==32);
+    assert(cJSON_GetObjectItemCaseSensitive(final,"attempts")->valueint==34);
+    assert(cJSON_GetObjectItemCaseSensitive(final,"missed_slots")->valueint==4);
     cJSON_Delete(final);
-    std::ifstream saved(oml::Session::path);
+    oml::Session rebooted; rebooted.init();
+    assert(rebooted.schema_version()==2 && rebooted.committed());
+    assert(rebooted.export_finalization_marker()!=nullptr);
+    std::ifstream saved(rebooted.export_path());
     std::string bytes((std::istreambuf_iterator<char>(saved)),std::istreambuf_iterator<char>());
     assert(!bytes.empty());
     std::ofstream exported(argv[1],std::ios::binary|std::ios::out|std::ios::trunc);
-    exported<<bytes<<"{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n";
+    exported<<bytes<<rebooted.export_finalization_marker();
     exported.close(); assert(exported.good());
+
+    std::remove(oml::Session::path); std::remove(oml::Session::partial_path);
+    { std::ofstream oversized(oml::Session::partial_path,std::ios::binary); oversized<<std::string(5000,'x'); }
+    oml::Session oversized_recovery; oversized_recovery.init();
+    cJSON* oversized_state=oversized_recovery.status();
+    assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(oversized_state,"available")));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(oversized_state,"committed")));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(oversized_state,"header_valid")));
+    assert(oversized_recovery.schema_version()==0 && oversized_recovery.export_finalization_marker()==nullptr);
+    cJSON_Delete(oversized_state);
+    std::remove(oml::Session::partial_path);
+    const auto header_end=bytes.find('\n'); assert(header_end!=std::string::npos);
+    { std::ofstream header_only(oml::Session::path,std::ios::binary);
+      header_only.write(bytes.data(),static_cast<std::streamsize>(header_end+1)); }
+    oml::Session header_only_recovery; header_only_recovery.init();
+    cJSON* header_only_state=header_only_recovery.status();
+    assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(header_only_state,"available")));
+    assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(header_only_state,"header_valid")));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(header_only_state,"committed")));
+    assert(header_only_recovery.schema_version()==2 && header_only_recovery.export_path()==oml::Session::path);
+    assert(header_only_recovery.export_finalization_marker()==nullptr);
+    cJSON_Delete(header_only_state);
+    std::remove(oml::Session::path);
+    { std::ofstream corrupt_final(oml::Session::path,std::ios::binary); corrupt_final<<"{\"type\":\"header\",\"schema\":2}"; }
+    oml::Session corrupt_recovery; corrupt_recovery.init();
+    cJSON* corrupt_state=corrupt_recovery.status();
+    assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(corrupt_state,"available")));
+    assert(!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(corrupt_state,"committed")));
+    assert(corrupt_recovery.export_path()==oml::Session::path);
+    assert(corrupt_recovery.export_finalization_marker()==nullptr);
+    cJSON_Delete(corrupt_state);
 
     for (IoFailure failure:{IoFailure::Open,IoFailure::HeaderWrite,IoFailure::HeaderFlush,
                             IoFailure::HeaderSync,IoFailure::SampleWrite,IoFailure::FooterWrite,
@@ -177,7 +222,9 @@ int main(int argc,char** argv) {
             cJSON* retained=rebooted.status();
             assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(retained,"available")));
             assert(!cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(retained,"committed")));
-            assert(!std::strcmp(cJSON_GetObjectItemCaseSensitive(retained,"reason")->valuestring,"retained_incomplete"));
+            const char* expected_reason=failure==IoFailure::HeaderWrite
+                ? "retained_incomplete_header" : "retained_incomplete";
+            assert(!std::strcmp(cJSON_GetObjectItemCaseSensitive(retained,"reason")->valuestring,expected_reason));
             cJSON_Delete(retained);
         }
         io_failure=IoFailure::None;
@@ -241,5 +288,30 @@ int main(int argc,char** argv) {
     std::ofstream interrupted_export(argv[3],std::ios::binary|std::ios::out|std::ios::trunc);
     interrupted_export<<interrupted_bytes<<"{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n";
     interrupted_export.close(); assert(interrupted_export.good());
+    std::remove(oml::Session::path); std::remove(oml::Session::partial_path);
+    now_us=1000;
+    oml::Session health_failure; health_failure.init(); oml::Health production_health;
+    cJSON* health_request=cJSON_CreateObject();
+    cJSON_AddNumberToObject(health_request,"samples",32); cJSON_AddStringToObject(health_request,"condition","control");
+    cJSON_AddStringToObject(health_request,"direction","high"); cJSON_AddStringToObject(health_request,"protocol","synthetic recorded health failure");
+    cJSON_AddStringToObject(health_request,"client_utc","2026-12-08T00:00:00Z");
+    assert(health_failure.start(health_request,settings,oml::hardware_source_name,settings.starting_hue,
+        production_health.state(),provenance,false,0x1234abcd,4));
+    cJSON_Delete(health_request);
+    now_us=50000; const uint32_t repeated=0xffffffff;
+    assert(production_health.observe(repeated));
+    health_failure.sample(repeated,now_us,0,true,0);
+    now_us=100000; const bool second_healthy=production_health.observe(repeated);
+    assert(!second_healthy);
+    health_failure.sample(repeated,now_us,0,second_healthy,0);
+    cJSON* health_status=health_failure.status();
+    assert(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(health_status,"committed")));
+    assert(std::strcmp(cJSON_GetObjectItemCaseSensitive(health_status,"reason")->valuestring,"health_failure")==0);
+    cJSON_Delete(health_status);
+    std::ifstream health_saved(oml::Session::path);
+    std::string health_bytes((std::istreambuf_iterator<char>(health_saved)),std::istreambuf_iterator<char>());
+    std::ofstream health_export(argv[4],std::ios::binary|std::ios::out|std::ios::trunc);
+    health_export<<health_bytes<<health_failure.export_finalization_marker();
+    health_export.close(); assert(health_export.good());
     return 0;
 }

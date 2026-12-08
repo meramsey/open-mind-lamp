@@ -2,6 +2,8 @@
 #include "color_json.hpp"
 #include "rng_json.hpp"
 #include "networking/network.hpp"
+#include "duo/service.hpp"
+#include "mbedtls/platform_util.h"
 #include "esp_http_server.h"
 #include "esp_app_desc.h"
 #include "esp_system.h"
@@ -56,19 +58,19 @@ static esp_err_t send_trace(httpd_req_t* r,const TraceSnapshot& s,uint64_t after
     char* header=cJSON_PrintUnformatted(metadata); cJSON_Delete(metadata);
     if (!header) return fail(r,"500 Internal Server Error","{\"error\":\"trace serialization failed\"}");
     httpd_resp_set_type(r,"application/json");
-    // Stream one bounded event at a time rather than allocating a 128-node tree.
+    // Stream bounded events individually rather than allocating a full trace tree.
     auto result=httpd_resp_send_chunk(r,header,std::strlen(header)-1); cJSON_free(header);
     if (result!=ESP_OK || httpd_resp_send_chunk(r,",\"events\":[",11)!=ESP_OK) return ESP_FAIL;
     bool first=true;
     for (uint64_t seq=s.rng.oldest();seq<=s.rng.sequence;++seq) {
         if (seq<=after) continue;
+        if (!first && httpd_resp_send_chunk(r,",",1)!=ESP_OK) return ESP_FAIL;
         auto* event=trace_event_json(s.rng.events[(seq-1)%RngDiagnostics::capacity]);
         if (!event) return ESP_FAIL;
-        char text[384]; const bool encoded=cJSON_PrintPreallocated(event,text,sizeof(text),false);
-        cJSON_Delete(event);
-        if (!encoded) return ESP_FAIL;
-        if (!first && httpd_resp_send_chunk(r,",",1)!=ESP_OK) return ESP_FAIL;
-        if (httpd_resp_send_chunk(r,text,std::strlen(text))!=ESP_OK) return ESP_FAIL;
+        char* text=cJSON_PrintUnformatted(event); cJSON_Delete(event);
+        if (!text) return ESP_FAIL;
+        const esp_err_t sent=httpd_resp_send_chunk(r,text,std::strlen(text)); cJSON_free(text);
+        if (sent!=ESP_OK) return ESP_FAIL;
         first=false;
     }
     if (httpd_resp_send_chunk(r,"]}",2)!=ESP_OK) return ESP_FAIL;
@@ -141,30 +143,37 @@ static esp_err_t get(httpd_req_t* r) {
             Lock lock(*app);
             s->rng=app->rng; s->walk=app->walk; s->settings=app->settings; s->health=app->health;
             s->color=app->color; s->latest_word=app->last_word; s->revision=app->revision;
+            s->color_modes=app->color_modes;
+            s->provenance=app->provenance; s->provenance_valid=app->provenance_valid;
+            s->session_status=app->session.status();
             s->ready=entropy_ready_checked(); s->calibration_active=app->calibration.active();
             s->experiment_active=app->session.active(); s->now_us=esp_timer_get_time();
         }
         return send_trace(r,*s,after);
     }
     if(!std::strcmp(r->uri,"/api/export")) {
-        FILE* file; const char* export_path; uint32_t export_schema; bool committed;
+        FILE* file; const char* export_path; const char* finalization_marker;
         { Lock lock(*app);
           if(app->session.active() || !app->session.available()) return fail(r,"409 Conflict","{\"error\":\"Stop a recorded session before export\"}");
-          export_path=app->session.export_path(); export_schema=app->session.schema_version();
-          committed=app->session.committed(); file=std::fopen(export_path,"r"); }
+          export_path=app->session.export_path();
+          finalization_marker=app->session.export_finalization_marker();
+          file=std::fopen(export_path,"r"); }
         if(!file) return fail(r,"500 Internal Server Error","{\"error\":\"Could not read session\"}");
         httpd_resp_set_type(r,"application/x-ndjson");
         httpd_resp_set_hdr(r,"Content-Disposition","attachment; filename=trial.ndjson");
         char buffer[1024]; size_t n; esp_err_t result=ESP_OK;
         while((n=std::fread(buffer,1,sizeof(buffer),file))>0) if((result=httpd_resp_send_chunk(r,buffer,n))!=ESP_OK) break;
         const bool bad=std::ferror(file); std::fclose(file);
-        if(result==ESP_OK && !bad && export_schema==2 && committed)
-            result=httpd_resp_send_chunk(r,"{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n",sizeof("{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n")-1);
+        if(result==ESP_OK && !bad && finalization_marker)
+            result=httpd_resp_send_chunk(r,finalization_marker,std::strlen(finalization_marker));
         if(result!=ESP_OK || bad) return ESP_FAIL;
         return httpd_resp_send_chunk(r,nullptr,0);
     }
     Lock lock(*app);
     if(!std::strcmp(r->uri,"/api/settings")) return json(r,settings_json(app->settings));
+    if(!std::strcmp(r->uri,"/api/duo")) {
+        Lock lock(*app); return json(r,duo_status(esp_timer_get_time()));
+    }
     if(!std::strcmp(r->uri,"/api/status")) {
         cJSON* j=cJSON_CreateObject();
         cJSON_AddStringToObject(j,"version",esp_app_get_description()->version);
@@ -193,6 +202,7 @@ static esp_err_t get(httpd_req_t* r) {
         cJSON_AddNumberToObject(j,"missed_slots",static_cast<double>(app->missed_slots));
         cJSON_AddBoolToObject(j,"rng_failed",app->health.failed()); cJSON_AddBoolToObject(j,"led_ok",app->led_ok);
         cJSON_AddItemToObject(j,"network",network_status()); cJSON_AddItemToObject(j,"session",app->session.status());
+        cJSON_AddItemToObject(j,"duo",duo_status(now));
         return json(r,j);
     }
     return fail(r,"404 Not Found","{\"error\":\"Unknown route\"}");
@@ -221,7 +231,11 @@ static esp_err_t post(httpd_req_t* r) {
                         before.sensitivity!=next.sensitivity) ++app->sampling_revision;
                     if (before.frame_hz!=next.frame_hz) ++app->frame_revision;
                     if (before.mode!=next.mode) app->color_modes.reset(next.mode);
-                    app->settings=next; ++app->revision; ok=true;
+                    app->settings=next; ++app->revision;
+                    app->rng.settings_changed(next,app->health.words,now,app->revision,
+                                              before.sensitivity,applied.committed_pending,
+                                              before.mode!=next.mode,app->color_modes);
+                    ok=true;
                 }
             }
             error="Settings must be in range; stop trial/calibration first; confirmation is workflow-only; storage must be writable";
@@ -231,13 +245,14 @@ static esp_err_t post(httpd_req_t* r) {
                 std::strspn(request->valuestring,"0123456789abcdefABCDEF")==32) {
                 if (app->reset_requests.contains(request->valuestring)) ok=true;
                 else if (!app->session.active() && !app->calibration.active()) {
+                    ++app->revision;
                     app->reset_walk(app->settings.starting_hue,"user_restart",now,request->valuestring);
-                    ++app->revision; ok=true;
+                    ok=true;
                 }
             }
             error="Restart requires a fresh 32-hex request_id and no active trial or calibration";
         } else if(!std::strcmp(r->uri,"/api/calibration/start")) {
-            if (!app->session.active() && !app->health.failed() && entropy_ready() && app->led_ok)
+            if (duo_role()!=DuoRole::DetailsDisplay && !app->session.active() && !app->health.failed() && entropy_ready() && app->led_ok)
                 ok=app->calibration.start(app->settings.rgb_order,now);
             error="Stop the trial first; calibration requires healthy entropy and LED transmission";
         } else if(!std::strcmp(r->uri,"/api/calibration/observe")) {
@@ -252,7 +267,13 @@ static esp_err_t post(httpd_req_t* r) {
                 app->calibration.ready() && app->calibration.presented()) {
                 Settings next=app->settings;
                 next.rgb_order=app->calibration.candidate_order(); next.channel_order_confirmed=true;
-                if (save_settings(next)) { app->settings=next; app->calibration.saved(); ok=true; }
+                if (save_settings(next)) {
+                    const auto before=app->settings;
+                    app->settings=next; app->calibration.saved(); ++app->revision;
+                    app->rng.settings_changed(next,app->health.words,now,app->revision,
+                                              before.sensitivity,false,before.mode!=next.mode,app->color_modes);
+                    ok=true;
+                }
             }
             error="Confirm all seven colors first; refresh the step token; settings storage must be writable";
         } else if(!std::strcmp(r->uri,"/api/calibration/cancel")) {
@@ -260,17 +281,49 @@ static esp_err_t post(httpd_req_t* r) {
             if (step_request(j,run,step) && app->calibration.matches(run,step)) { app->calibration.cancel(); ok=true; }
             error="Refresh status before cancelling this calibration run";
         } else if(!std::strcmp(r->uri,"/api/session/start")) {
-            if(!app->calibration.active() && !app->health.failed() && entropy_ready() && app->led_ok) {
+            if(duo_role()!=DuoRole::DetailsDisplay && !app->calibration.active() &&
+               !app->health.failed() && entropy_ready() && app->led_ok) {
                 ok=app->session.start(j,app->settings,hardware_source_name,app->settings.starting_hue,
                                       app->health.state(),app->provenance,app->provenance_valid,app->rng.boot_id,
                                       app->walk_reset_count+1);
-                if(ok) { app->reset_walk(app->settings.starting_hue,"trial_start",now); ++app->revision; }
+                if(ok) { ++app->revision; app->reset_walk(app->settings.starting_hue,"trial_start",now); }
             }
             error="Export and clear previous trial; provide condition, direction, protocol, samples and client_utc; RNG must be healthy";
         } else if(!std::strcmp(r->uri,"/api/session/stop")) { app->session.stop("user_stopped"); ok=true;
         } else if(!std::strcmp(r->uri,"/api/session/clear")) { ok=app->session.clear();
         } else if(!std::strcmp(r->uri,"/api/wifi")) { if(!app->session.active() && !app->calibration.active()) ok=network_configure(j);
-        } else if(!std::strcmp(r->uri,"/api/wifi/recover")) { if(!app->session.active() && !app->calibration.active()) ok=network_recover(); }
+        } else if(!std::strcmp(r->uri,"/api/wifi/recover")) { if(!app->session.active() && !app->calibration.active()) ok=network_recover();
+        } else if(!std::strcmp(r->uri,"/api/duo/config")) {
+            const auto* role=cJSON_GetObjectItemCaseSensitive(j,"role");
+            const auto* mac=cJSON_GetObjectItemCaseSensitive(j,"peer_mac");
+            const auto* key=cJSON_GetObjectItemCaseSensitive(j,"link_key");
+            uint8_t peer[6]{},secret[16]{};
+            auto parse_hex=[](const cJSON* value,uint8_t* output,size_t bytes) {
+                if(!cJSON_IsString(value) || std::strlen(value->valuestring)!=bytes*2) return false;
+                for(size_t i=0;i<bytes;++i) {
+                    auto digit=[](char c)->int { return c>='0'&&c<='9'?c-'0':c<='f'&&c>='a'?c-'a'+10:c<='F'&&c>='A'?c-'A'+10:-1; };
+                    const int high=digit(value->valuestring[2*i]),low=digit(value->valuestring[2*i+1]);
+                    if(high<0 || low<0) return false;
+                    output[i]=static_cast<uint8_t>((high<<4)|low);
+                }
+                return true;
+            };
+            const bool valid=cJSON_GetArraySize(j)==3 && cJSON_IsString(role) &&
+                cJSON_IsString(mac) && cJSON_IsString(key) &&
+                parse_hex(mac,peer,sizeof(peer)) && parse_hex(key,secret,sizeof(secret));
+            if(valid && !app->session.active() && !app->calibration.active()) {
+                const DuoRole selected=!std::strcmp(role->valuestring,"measurement_light")
+                    ? DuoRole::MeasurementLight:!std::strcmp(role->valuestring,"details_display")
+                    ? DuoRole::DetailsDisplay:DuoRole::Disabled;
+                if(selected!=DuoRole::Disabled && !app->session.active() && !app->calibration.active())
+                    ok=duo_configure(selected,peer,secret);
+            }
+            mbedtls_platform_zeroize(secret,sizeof(secret));
+            error="Configure a supported role, peer STA MAC and matching 128-bit pair key; configuration is saved privately";
+        } else if(!std::strcmp(r->uri,"/api/duo/unpair")) {
+            if(!app->session.active() && !app->calibration.active()) ok=duo_unpair();
+            error="Could not remove Duo peer configuration";
+        }
     }
     cJSON_Delete(j);
     if(ok) return fail(r,"200 OK","{\"ok\":true}");

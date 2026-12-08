@@ -39,7 +39,8 @@ HEX64 = re.compile(r'[0-9a-f]{64}')
 PLAN_KEYS = {
     'schema','study_id','protocol_id','hypothesis','primary_outcome','target','sidedness',
     'words_per_session','blocks','inter_session_pause_seconds','initial_walk_state','source',
-    'apparatus','allocation','analysis','policies','minimum_effect','target_power','status',
+    'apparatus','allocation','analysis','power_calculation','color_outcome','policies',
+    'minimum_effect','target_power','status',
     'external_registration','analysis_environment'
 }
 APPARATUS_KEYS = {
@@ -106,16 +107,16 @@ def validate_plan(plan):
     if not isinstance(plan['study_id'],str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,63}',plan['study_id']):
         raise ValueError('invalid study_id')
     nonempty(plan['protocol_id'],'protocol_id',160); nonempty(plan['hypothesis'],'hypothesis')
-    if plan['primary_outcome'] != 'direction_adjusted_bit_fraction':
-        raise ValueError('primary_outcome must be direction_adjusted_bit_fraction')
+    if plan['primary_outcome'] not in ('direction_adjusted_bit_fraction','fixed_eight_way_color_hit_fraction'):
+        raise ValueError('unsupported primary outcome')
     if plan['target'] != 'intention_minus_control':
         raise ValueError('target must be intention_minus_control')
     if plan['sidedness'] not in ('greater','less','two-sided'):
         raise ValueError('sidedness must be greater, less or two-sided')
     if type(plan['words_per_session']) is not int or not 32 <= plan['words_per_session'] <= 4096:
         raise ValueError('words_per_session must be an integer from 32 through 4096')
-    if type(plan['blocks']) is not int or not 1 <= plan['blocks'] <= 10000:
-        raise ValueError('blocks must be an integer from 1 through 10000')
+    if type(plan['blocks']) is not int or not 1 <= plan['blocks'] <= 12:
+        raise ValueError('this versioned exact paired-randomization implementation supports 1 through 12 blocks')
     if type(plan['inter_session_pause_seconds']) is not int or not 0 <= plan['inter_session_pause_seconds'] <= 86400:
         raise ValueError('invalid inter_session_pause_seconds')
     if plan['initial_walk_state'] != 'reset_to_start_each_session':
@@ -129,8 +130,25 @@ def validate_plan(plan):
         nonempty(apparatus[key],f'apparatus.{key}')
     if not isinstance(apparatus['settings'],dict) or not apparatus['settings']:
         raise ValueError('apparatus.settings must be a complete settings object')
-    if apparatus['settings'].get('mode')==9:
-        raise ValueError('fixed-N color outcomes require their separate analysis protocol, not directional bit-fraction plans')
+    color_plan=plan['color_outcome']
+    if plan['primary_outcome']=='direction_adjusted_bit_fraction':
+        if color_plan is not None or apparatus['settings'].get('mode')==9:
+            raise ValueError('directional bit plans must not mix the fixed-N color-outcome mode')
+    else:
+        color_keys={'schema','blocks','words_per_block','target_index','palette_version','mapping',
+                    'sidedness','choice_attempt_position'}
+        if not isinstance(color_plan,dict) or color_plan.keys()!=color_keys:
+            raise ValueError('fixed color plans must lock the complete color-outcome protocol')
+        if (color_plan['schema']!='fixed-eight-way-color-v1' or
+                type(color_plan['blocks']) is not int or not 1<=color_plan['blocks']<=4096 or
+                type(color_plan['words_per_block']) is not int or not 1<=color_plan['words_per_block']<=4096 or
+                color_plan['blocks']*color_plan['words_per_block']!=plan['words_per_session'] or
+                type(color_plan['target_index']) is not int or not 0<=color_plan['target_index']<8 or
+                color_plan['palette_version']!='open-mind-lamp-palette-v1' or
+                color_plan['mapping']!='word-low-3-bits-v1' or
+                color_plan['choice_attempt_position']!='first_attempt_per_block' or
+                color_plan['sidedness']!=plan['sidedness'] or apparatus['settings'].get('mode')!=9):
+            raise ValueError('invalid color-study palette, choice mapping, target, sidedness or fixed word budget')
     if not isinstance(apparatus['manifest_sha256'],str) or not HEX64.fullmatch(apparatus['manifest_sha256']):
         raise ValueError('apparatus.manifest_sha256 must be SHA-256')
     if PurePath(apparatus['manifest_path']).is_absolute() or '..' in PurePath(apparatus['manifest_path']).parts:
@@ -138,14 +156,19 @@ def validate_plan(plan):
     allocation=plan['allocation']
     if not isinstance(allocation,dict) or allocation.keys()!={'unit','blocking_factors','direction_levels','algorithm'}:
         raise ValueError('invalid allocation specification')
-    if allocation['unit']!='matched_pair_block' or allocation['blocking_factors']!=['direction']:
-        raise ValueError('this implemented allocation requires matched pairs blocked by direction')
-    if allocation['direction_levels']!=['high','low'] or allocation['algorithm']!='hmac-sha256-counter-reject-v1':
+    expected_factors=['direction'] if plan['primary_outcome']=='direction_adjusted_bit_fraction' else ['color_protocol']
+    expected_directions=['high','low'] if plan['primary_outcome']=='direction_adjusted_bit_fraction' else ['high']
+    if allocation['unit']!='matched_pair_block' or allocation['blocking_factors']!=expected_factors:
+        raise ValueError('unsupported matched-pair blocking factors for the selected outcome')
+    if allocation['direction_levels']!=expected_directions or allocation['algorithm']!='hmac-sha256-counter-reject-v1':
         raise ValueError('unsupported direction allocation or RNG algorithm')
     analysis_spec=plan['analysis']
     if not isinstance(analysis_spec,dict) or analysis_spec.keys()!={'statistic','sidedness','alpha','multiplicity','interval_method'}:
         raise ValueError('invalid analysis specification')
-    if analysis_spec['statistic']!='paired_direction_adjusted_mean_difference' or analysis_spec['sidedness']!=plan['sidedness']:
+    expected_statistic=('paired_direction_adjusted_mean_difference'
+        if plan['primary_outcome']=='direction_adjusted_bit_fraction' else
+        'paired_color_session_hit_fraction_difference')
+    if analysis_spec['statistic']!=expected_statistic or analysis_spec['sidedness']!=plan['sidedness']:
         raise ValueError('analysis statistic/sidedness does not match the supported paired design')
     if (type(analysis_spec['alpha']) not in (int,float) or not math.isfinite(analysis_spec['alpha']) or
             not 0 < analysis_spec['alpha'] < .5):
@@ -154,6 +177,20 @@ def validate_plan(plan):
         raise ValueError('this workflow currently supports one primary outcome and no multiplicity family only')
     if analysis_spec['interval_method']!='paired-t95-table-then-asymptotic-v1':
         raise ValueError('unsupported interval method')
+    power_spec=plan['power_calculation']
+    expected_power_keys={'method','replicates','seed','missing_rate','fault_rate','exclusion_rate'}
+    if not isinstance(power_spec,dict) or power_spec.keys()!=expected_power_keys:
+        raise ValueError('power_calculation must lock its Monte Carlo method, seed, replicates and failure rates')
+    if power_spec['method']!='paired-exact-randomization-monte-carlo-v1':
+        raise ValueError('unsupported power calculation method')
+    if type(power_spec['replicates']) is not int or not 100 <= power_spec['replicates'] <= 100000:
+        raise ValueError('power replicates must be from 100 through 100000')
+    if not isinstance(power_spec['seed'],str) or not re.fullmatch(r'[0-9a-f]{64}',power_spec['seed']):
+        raise ValueError('power Monte Carlo seed must be 32 revealed bytes in lowercase hex')
+    for name in ('missing_rate','fault_rate','exclusion_rate'):
+        rate=power_spec[name]
+        if type(rate) not in (int,float) or not math.isfinite(rate) or not 0 <= rate < 1:
+            raise ValueError(f'power_calculation.{name} must be a declared rate in [0,1)')
     policies=plan['policies']
     if not isinstance(policies,dict) or policies.keys()!=POLICY_KEYS:
         raise ValueError('all stopping/missing/fault/exclusion/replacement/deviation policies are required')
@@ -165,6 +202,8 @@ def validate_plan(plan):
         raise ValueError('this implementation requires fixed-N, retained failures/missing slots and no replacement sessions')
     if type(plan['minimum_effect']) not in (int,float) or not math.isfinite(plan['minimum_effect']) or not 0 < plan['minimum_effect'] < .5:
         raise ValueError('minimum_effect must be meaningfully specified in (0, 0.5)')
+    if plan['primary_outcome']=='fixed_eight_way_color_hit_fraction' and plan['minimum_effect']>=1/8:
+        raise ValueError('color minimum_effect is a risk difference and must be smaller than the 1/8 null rate')
     if type(plan['target_power']) not in (int,float) or not math.isfinite(plan['target_power']) or not .5 < plan['target_power'] < 1:
         raise ValueError('target_power must be specified in (0.5, 1)')
     if plan['status'] not in ('pilot','confirmatory'):
@@ -203,8 +242,11 @@ def create_allocation(plan, seed=None):
     if not isinstance(seed,str) or not re.fullmatch(r'[0-9a-f]{64}',seed):
         raise ValueError('allocation seed must be 32 revealed bytes in lowercase hex')
     rng=CounterRandom(seed)
-    directions=['high']*((plan['blocks']+1)//2)+['low']*(plan['blocks']//2)
-    rng.shuffle(directions)
+    if plan['primary_outcome']=='direction_adjusted_bit_fraction':
+        directions=['high']*((plan['blocks']+1)//2)+['low']*(plan['blocks']//2)
+        rng.shuffle(directions)
+    else:
+        directions=['high']*plan['blocks']
     assignments=[]
     for block,direction in enumerate(directions,1):
         conditions=['control','intention']; rng.shuffle(conditions)
@@ -297,29 +339,41 @@ def initialize_ledger(path,plan,allocation):
     return previous
 
 
-def _normal_cdf(x): return statistics.NormalDist().cdf(x)
+def wilson_interval(successes,total,z=1.959963984540054):
+    if total<=0: return [None,None]
+    fraction=successes/total; scale=1+z*z/total
+    center=(fraction+z*z/(2*total))/scale
+    radius=z*math.sqrt(fraction*(1-fraction)/total+z*z/(4*total*total))/scale
+    return [max(0.0,center-radius),min(1.0,center+radius)]
 
 
 def power_projection(plan):
     validate_plan(plan)
-    effect=float(plan['minimum_effect']); alpha=float(plan['analysis']['alpha']); target=float(plan['target_power'])
-    words=plan['words_per_session']; nbits=32*words
-    sidedness=plan['sidedness']; normal=statistics.NormalDist()
-    critical=normal.inv_cdf(1-alpha/2 if sidedness=='two-sided' else 1-alpha)
-    def power(blocks):
-        ncp=(effect if sidedness!='less' else -effect)/math.sqrt(.5/(nbits*blocks))
-        if sidedness=='greater': return _normal_cdf(ncp-critical)
-        if sidedness=='less': return _normal_cdf(-ncp-critical)
-        return _normal_cdf(-critical-ncp)+1-_normal_cdf(critical-ncp)
-    blocks=1
-    while blocks<1_000_000 and power(blocks)<target: blocks+=1
-    if blocks==1_000_000: raise ValueError('power target not reached within configured block search cap')
-    return {'method':'paired-direction-adjusted-normal-approximation-v1',
-        'source_model':'independent fair bits, fixed word count, no faults/exclusions/replacements',
-        'minimum_effect_user_specified':effect,'alpha':alpha,'target_power':target,
-        'words_per_session':words,'bits_per_session':nbits,'estimated_blocks':blocks,
-        'estimated_sessions':2*blocks,'estimated_power':power(blocks),
-        'warning':'Approximate planning result under explicit ideal-bit assumptions; not an established effect or guaranteed sufficient sample size.'}
+    spec=plan['power_calculation']; alpha=float(plan['analysis']['alpha'])
+    suite=simulate_design(plan,spec['replicates'],spec['seed'],spec['missing_rate'],
+                          spec['fault_rate'],spec['exclusion_rate'])['monte_carlo']
+    exact_resolution=(1 if plan['sidedness']!='two-sided' else 2)/(1<<plan['blocks'])
+    injected=suite['injected_user_minimum_effect']
+    power=injected['unconditional_rejection_rate']
+    lower=injected['unconditional_wilson95'][0]
+    return {'method':'paired-exact-randomization-monte-carlo-v1',
+        'source_model':('Independent fair bits, actual within-pair sign-flip test, production continuous health state, and user-declared missing/fault/exclusion rates.'
+            if plan['primary_outcome']=='direction_adjusted_bit_fraction' else
+            'Independent uniform eight-way choices under p0=1/8, injected risk difference for intention, separate production-v1 health-stream simulation, and user-declared missing/fault/exclusion rates.'),
+        'minimum_effect_user_specified':float(plan['minimum_effect']),'alpha':alpha,
+        'target_power':float(plan['target_power']),'words_per_session':plan['words_per_session'],
+        'bits_per_session':32*plan['words_per_session'],'planned_blocks':plan['blocks'],
+        'planned_sessions':2*plan['blocks'],'minimum_attainable_p_value_without_ties':exact_resolution,
+        'resolution_allows_rejection':exact_resolution<=alpha,
+        'replicates':spec['replicates'],'seed':spec['seed'],
+        'failure_rates':{name:spec[name] for name in ('missing_rate','fault_rate','exclusion_rate')},
+        'estimated_unconditional_power':power,'power_monte_carlo_se':injected['unconditional_monte_carlo_se'],
+        'power_wilson95':injected['unconditional_wilson95'],
+        'estimated_conditional_power':injected['conditional_rejection_rate'],
+        'estimated_null_type_i_error':suite['null']['conditional_rejection_rate'],
+        'null_type_i_monte_carlo_se':suite['null']['conditional_monte_carlo_se'],
+        'confirmatory_power_gate_passed':bool(exact_resolution<=alpha and lower>=plan['target_power']),
+        'warning':'Monte Carlo power uses the actual discrete paired randomization test and counts any planned missing/fault/exclusion replicate as unavailable. It is conditional on the stated source model and declared failure rates; it does not establish an effect or source quality.'}
 
 
 def simulate_design(plan,replicates,seed,missing_rate=0.0,fault_rate=0.0,exclusion_rate=0.0):
@@ -331,8 +385,8 @@ def simulate_design(plan,replicates,seed,missing_rate=0.0,fault_rate=0.0,exclusi
         raise ValueError('failure/exclusion sensitivity rates must each be in [0,1)')
     blocks=plan['blocks']
     if blocks>12: raise ValueError('synthetic acceptance simulation is capped at 12 paired blocks for exact per-replicate randomization tests')
-    if replicates*2*blocks*plan['words_per_session']>20_000_000:
-        raise ValueError('synthetic acceptance simulation work exceeds 20 million planned words')
+    if replicates*4*blocks*plan['words_per_session']*32>20_000_000:
+        raise ValueError('synthetic acceptance simulation work exceeds 20 million generated bits')
     rng=random.Random(int(seed,16)); nbits=32*plan['words_per_session']; alpha=plan['analysis']['alpha']
     directions=['high']*((blocks+1)//2)+['low']*(blocks//2)
     rng.shuffle(directions)
@@ -356,12 +410,15 @@ def simulate_design(plan,replicates,seed,missing_rate=0.0,fault_rate=0.0,exclusi
                     if missing:
                         pair.append(None)
                         continue
-                    probability=.5 if condition=='control' else min(1.0,max(0.0,.5+d*effect))
+                    color_study=plan['primary_outcome']=='fixed_eight_way_color_hit_fraction'
+                    probability=(1/8 if condition=='control' else min(1.0/8+effect,1.0)) if color_study else (
+                        .5 if condition=='control' else min(1.0,max(0.0,.5+d*effect)))
+                    acquisition_bit_probability=.5 if color_study else probability
                     ones=0; observed=0
                     for _word_index in range(plan['words_per_session']):
                         word=0
                         for bit_index in range(32):
-                            bit=int(rng.random()<probability); word|=bit<<bit_index
+                            bit=int(rng.random()<acquisition_bit_probability); word|=bit<<bit_index
                             run=run+1 if previous_valid and bit==previous else 1
                             previous=bit; previous_valid=True
                             window_bits+=1; window_ones+=bit
@@ -374,7 +431,11 @@ def simulate_design(plan,replicates,seed,missing_rate=0.0,fault_rate=0.0,exclusi
                     if health_failed:
                         bad=True
                         break
-                    pair.append(ones/observed if observed else None)
+                    if color_study:
+                        pair.append(sum(rng.random()<probability for _ in range(plan['color_outcome']['blocks']))/
+                                     plan['color_outcome']['blocks'])
+                    else:
+                        pair.append(ones/observed if observed else None)
                 if health_failed: break
                 pairs.append((direction,pair))
             if health_failed: health_rejected+=1
@@ -382,18 +443,27 @@ def simulate_design(plan,replicates,seed,missing_rate=0.0,fault_rate=0.0,exclusi
                 rejected+=1
                 continue
             for direction,pair in pairs:
-                d=1 if direction=='high' else -1
-                control=d*(pair[0]-.5)
-                intention=d*(pair[1]-.5)
-                differences.append(intention-control)
+                if plan['primary_outcome']=='fixed_eight_way_color_hit_fraction':
+                    differences.append(pair[1]-pair[0])
+                else:
+                    d=1 if direction=='high' else -1
+                    control=d*(pair[0]-.5)
+                    intention=d*(pair[1]-.5)
+                    differences.append(intention-control)
             test=randomization_test(differences,plan['sidedness'],seed)
             p=test.get('p_value',test.get('p_value_plus_one'))
             pvalues.append(p); analysable+=1; significant+=p<=alpha
-        rate=significant/analysable if analysable else None
+        conditional=significant/analysable if analysable else None
+        unconditional=significant/replicates
         output[label]={'replicates':replicates,'analysable':analysable,
             'rejected_by_prespecified_missing_fault_or_exclusion_policy':rejected,
             'rejected_by_continuous_versioned_health_monitor':health_rejected,
-            'rate':rate,'monte_carlo_se':None if rate is None else math.sqrt(rate*(1-rate)/analysable),
+            'conditional_rejection_rate':conditional,
+            'conditional_monte_carlo_se':None if conditional is None else math.sqrt(conditional*(1-conditional)/analysable),
+            'conditional_wilson95':wilson_interval(significant,analysable),
+            'unconditional_rejection_rate':unconditional,
+            'unconditional_monte_carlo_se':math.sqrt(unconditional*(1-unconditional)/replicates),
+            'unconditional_wilson95':wilson_interval(significant,replicates),
             'pvalue_mean':None if not pvalues else sum(pvalues)/len(pvalues)}
     return {'type':'SYNTHETIC_STUDY_DESIGN_SIMULATION','experimental_record':False,
         'rng':'Python random.Random MT19937; seed is supplied, no lamp entropy used',
@@ -403,6 +473,7 @@ def simulate_design(plan,replicates,seed,missing_rate=0.0,fault_rate=0.0,exclusi
             'stopping':'fixed words; any missing/fault/exclusion makes the study-level confirmatory statistic unavailable; no replacement'},
         'monte_carlo':output,'numeric_tolerance':1e-12,
         'health_model':'Production v1 continuous LSB-first run-64 and complete 1024-bit 384..640 window checks, state carried across sessions; a failure stops subsequent acquisitions.',
+        'outcome_model':plan['primary_outcome'],
         'limits':'This ideal-bit synthetic suite does not establish source quality, a physical effect, an effect size, or external registration.'}
 
 
@@ -458,8 +529,8 @@ def verify_bundle(bundle):
     plan=load_json(bundle/'plan.json'); allocation=load_json(bundle/'allocation.json')
     plan_hash=validate_plan(plan); commitment=verify_allocation(plan,allocation)
     projection=power_projection(plan)
-    if plan['status']=='confirmatory' and plan['blocks']<projection['estimated_blocks']:
-        raise ValueError('confirmatory plan does not meet its declared user-effect power target')
+    if plan['status']=='confirmatory' and not projection['confirmatory_power_gate_passed']:
+        raise ValueError('confirmatory plan fails exact resolution or its versioned power lower-bound gate')
     if canonical(load_json(bundle/'power_plan.json'))!=canonical(projection):
         raise ValueError('saved power/sample-size calculation does not match the locked plan')
     apparatus=bundle/'apparatus_manifest.json'
@@ -502,9 +573,12 @@ def verify_bundle(bundle):
     for slot,state in states.items():
         assignment=next(a for a in allocation['assignments'] if a['slot_id']==slot)
         start_events=[e for e in events[slot] if e['event']=='started']
-        if state!='scheduled' and (not start_events or start_events[0]['details'].get('assignment')!=
-                {k:assignment[k] for k in ('sequence','condition','direction','block','words')}):
-            raise ValueError(f'start event does not match committed allocation for {slot}')
+        if start_events:
+            expected_assignment={k:assignment[k] for k in ('sequence','condition','direction','block','words')}
+            if start_events[0]['details'].get('assignment')!=expected_assignment:
+                raise ValueError(f'start event does not match committed allocation for {slot}')
+        elif state not in ('scheduled','missing','aborted'):
+            raise ValueError(f'terminal state {state} for {slot} requires a ledgered started event')
         request_events=[e for e in events[slot] if e['event']=='request_issued']
         if request_events:
             request_name=request_events[0]['details'].get('request_file')
@@ -547,11 +621,11 @@ def verify_bundle(bundle):
         verify_export(plan,plan_hash,commitment,slot,assign,report)
         trial_reports[slot]=report
     firmware_identities={canonical({'firmware':r['firmware'],'source_commit':r['provenance']['source_commit'],
-        'source_dirty':r['provenance']['source_dirty'],'firmware_image_sha256':r['provenance']['firmware_image_sha256'],
+        'source_dirty':r['provenance']['source_dirty'],'firmware_elf_sha256':r['provenance']['firmware_elf_sha256'],
         'sdk_commit':r['provenance']['sdk_commit'],'dependency_lock_sha256':r['provenance']['dependency_lock_sha256'],
         'build_config_sha256':r['provenance']['build_config_sha256']}).decode():
         {'firmware':r['firmware'],'source_commit':r['provenance']['source_commit'],
-        'source_dirty':r['provenance']['source_dirty'],'firmware_image_sha256':r['provenance']['firmware_image_sha256'],
+        'source_dirty':r['provenance']['source_dirty'],'firmware_elf_sha256':r['provenance']['firmware_elf_sha256'],
         'sdk_commit':r['provenance']['sdk_commit'],'dependency_lock_sha256':r['provenance']['dependency_lock_sha256'],
         'build_config_sha256':r['provenance']['build_config_sha256']} for r in trial_reports.values()}
     if len(firmware_identities)>1:
@@ -572,7 +646,12 @@ def verify_bundle(bundle):
             'attempts':report['attempts'],'rejected_reads':report['rejected_reads'],
             'missed_slots':report['missed_slots'],'health_consistent':report['health_consistent'],
             'acquisition_fault':report['acquisition_fault'],'finalization_complete':report['finalization_complete'],
-            'ones':report['statistics']['ones'],'bits':report['statistics']['bits']}
+            'ones':report['statistics']['ones'],'bits':report['statistics']['bits'],
+            'color_outcome':None if report.get('color_outcome') is None else {
+                'hits':report['color_outcome']['hits'],'scheduled_blocks':report['color_outcome']['scheduled_blocks'],
+                'risk_difference_vs_one_eighth':report['color_outcome']['statistics']['risk_difference'],
+                'p_value_exact_single_session':report['color_outcome']['statistics']['p_value_exact'],
+                'wilson95_risk_difference':report['color_outcome']['statistics']['wilson95_risk_difference']}}
             for slot,report in trial_reports.items()},
         'status':plan['status'],'planned_blocks':plan['blocks'],
         'verified_completed_slots':len(trial_reports),'analysis':None,
@@ -596,8 +675,12 @@ def verify_bundle(bundle):
             raise ValueError('continuous health counters reset/backtracked across sessions')
     by_block={}
     for slot,report in trial_reports.items():
-        assignment=assignments[slot]; d=1 if assignment['direction']=='high' else -1
-        score=d*(report['statistics']['fraction']-.5)
+        assignment=assignments[slot]
+        if plan['primary_outcome']=='fixed_eight_way_color_hit_fraction':
+            score=(report['color_outcome']['hits']/report['color_outcome']['scheduled_blocks'])-1/8
+        else:
+            d=1 if assignment['direction']=='high' else -1
+            score=d*(report['statistics']['fraction']-.5)
         by_block.setdefault(assignment['block'],{})[assignment['condition']]=score
     if any(set(pair)!={'control','intention'} for pair in by_block.values()):
         raise ValueError('Each randomized block must contain exactly one control and one intention outcome')
@@ -606,8 +689,13 @@ def verify_bundle(bundle):
     variance=sum((x-mean)**2 for x in differences)/(len(differences)-1) if len(differences)>1 else None
     half=None if variance is None else t_critical_975(len(differences)-1)*math.sqrt(variance/len(differences))
     test=randomization_test(differences,plan['sidedness'],allocation['seed_reveal'])
-    result['analysis']={'method':'paired-direction-adjusted-session-randomization-v1',
-        'score_definition':'direction*(ones/bits - 0.5), high=+1, low=-1',
+    color_study=plan['primary_outcome']=='fixed_eight_way_color_hit_fraction'
+    result['analysis']={'method':('paired-color-hit-fraction-randomization-v1' if color_study else
+                                 'paired-direction-adjusted-session-randomization-v1'),
+        'score_definition':('hits/scheduled_color_choices - 1/8; compare intention minus control' if color_study else
+                            'direction*(ones/bits - 0.5), high=+1, low=-1'),
+        'color_target_index':plan['color_outcome']['target_index'] if color_study else None,
+        'color_null_probability':1/8 if color_study else None,
         'mean_intention_minus_control':mean,'paired_t95_interval':None if half is None else [mean-half,mean+half],
         'paired_t95_method':'paired-t95-table-then-asymptotic-v1',
         'paired_t95_interval_status':'estimable' if half is not None else 'not_estimable_below_two_blocks',
@@ -622,6 +710,10 @@ def verify_bundle(bundle):
 
 
 def verify_export(plan,plan_hash,commitment,slot,assignment,report):
+    if (report.get('reason')!='completed' or not report.get('raw_count_complete') or
+            not report.get('schedule_complete') or report.get('count')!=plan['words_per_session'] or
+            report.get('planned_samples')!=plan['words_per_session']):
+        raise ValueError(f'export did not complete the fixed planned word/attempt budget for slot {slot}')
     study=report.get('study'); provenance=report.get('provenance')
     synthetic=bool(isinstance(provenance,dict) and provenance.get('synthetic_data'))
     expected_status=('synthetic_test' if synthetic else
@@ -645,6 +737,18 @@ def verify_export(plan,plan_hash,commitment,slot,assignment,report):
             provenance['pcb_revision_observed']!=apparatus['pcb_revision'] or
             report['firmware']!=apparatus['firmware_version']):
         raise ValueError(f'apparatus/settings/firmware mismatch for {slot}')
+    if plan['primary_outcome']=='fixed_eight_way_color_hit_fraction':
+        color=report.get('color_outcome'); protocol=plan['color_outcome']
+        if (not isinstance(color,dict) or not color.get('exact_score_computable') or
+                color.get('palette_version')!=protocol['palette_version'] or
+                color.get('target_index')!=protocol['target_index'] or
+                color.get('sidedness')!=protocol['sidedness'] or
+                color.get('scheduled_blocks')!=protocol['blocks'] or
+                color.get('words_per_block')!=protocol['words_per_block'] or
+                color.get('recorded_choices')!=protocol['blocks'] or color.get('missed_choices')!=0):
+            raise ValueError(f'export does not contain every scheduled valid color choice for {slot}')
+    elif report.get('color_outcome') is not None:
+        raise ValueError(f'bit-fraction study received fixed-color protocol data in slot {slot}')
 
 
 def main():
@@ -679,8 +783,8 @@ def main():
                 raise ValueError('apparatus manifest hash does not match plan')
             if args.directory.exists(): raise FileExistsError(f'refusing to overwrite bundle directory: {args.directory}')
             projection=power_projection(plan)
-            if plan['status']=='confirmatory' and plan['blocks']<projection['estimated_blocks']:
-                raise ValueError(f"confirmatory plan has {plan['blocks']} blocks, below the user-effect power estimate of {projection['estimated_blocks']}; increase design or classify as pilot")
+            if plan['status']=='confirmatory' and not projection['confirmatory_power_gate_passed']:
+                raise ValueError('confirmatory plan fails exact resolution or its versioned power lower-bound gate; increase planned blocks/words or classify as pilot')
             args.directory.mkdir(parents=True)
             allocation=create_allocation(plan,args.seed)
             (args.directory/'exports').mkdir()
@@ -698,7 +802,7 @@ def main():
                 'analysis/src/study.py',
                 'firmware/CMakeLists.txt','firmware/dependencies.lock',
                 'firmware/partitions.csv','firmware/sdkconfig.defaults','tools/build.sh','tools/common.sh',
-                'tools/test.sh','tools/test-web.sh','.github/workflows/test.yml',
+                'tools/test.sh','tools/test-web.sh','tools/collect_trace.py','.github/workflows/test.yml',
                 'hardware/enclosures/LICENSE.txt','hardware/enclosures/manifest.json',
                 'hardware/enclosures/apparatus_manifest.json','hardware/enclosures/physical_status.json']
             tracked=subprocess.run(['git','-C',str(REPOSITORY_ROOT),'ls-files','--','firmware/main','firmware/test','web','analysis/src','analysis/tests'],
@@ -783,12 +887,17 @@ def main():
                 'study':{'status':'locked_confirmatory' if plan['status']=='confirmatory' else 'locked_pilot',
                     'study_id':plan['study_id'],'plan_sha256':validate_plan(plan),
                     'allocation_id':args.slot,'allocation_sha256':commitment}}
+            if plan['primary_outcome']=='fixed_eight_way_color_hit_fraction':
+                color=plan['color_outcome']
+                request['color_outcome']={key:color[key] for key in
+                    ('schema','blocks','words_per_block','target_index','palette_version','mapping','sidedness')}
             request_dir=bundle/'requests'; request_dir.mkdir(exist_ok=True)
             request_path=request_dir/(args.slot+'.json')
             already=[e for e in events[args.slot] if e['event']=='request_issued']
             if request_path.exists():
                 saved=load_json(request_path)
-                for key in ('condition','direction','protocol','samples','study'):
+                if saved.keys()!=request.keys(): raise ValueError('existing request file has unsupported fields; preserve it and investigate')
+                for key in request:
                     if saved.get(key)!=request[key]: raise ValueError('existing request file conflicts with allocation; preserved without overwrite')
                 request=saved
             else:

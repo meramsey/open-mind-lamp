@@ -47,7 +47,7 @@ def fixture_v2():
         'last_valid':True,'last_bit':False,'failed':False},
         provenance={
             'complete_at_acquisition':True,'synthetic_data':False,'source_commit':'0'*40,'sdk_commit':'1'*40,'source_dirty':False,
-            'firmware_image_sha256':'a'*64,'firmware_image_hash_chars':64,'dependency_lock_sha256':'b'*64,
+            'firmware_elf_sha256':'a'*64,'firmware_elf_hash_chars':64,'dependency_lock_sha256':'b'*64,
             'build_config_sha256':'c'*64,'device_id':'d'*64,'boot_id':'1234abcd',
             'physical_model':'Waveshare ESP32-S3-Matrix','pcb_revision_observed':'unmarked',
             'raw_word_definition':'unmodified SDK RNG words returned by application; not direct physical-noise measurements'},
@@ -296,16 +296,18 @@ class AnalysisTests(unittest.TestCase):
         records[0]['health_initial_state']['window_ones']=380
         report,_=self.audit(records)
         self.assertFalse(report['health_consistent'])
-        self.assertEqual(report['acquisition_integrity'],'contradicted_by_replay')
+        self.assertTrue(report['acquisition_fault'])
+        self.assertEqual(report['acquisition_integrity'],'failed_session_integrity')
 
     def test_fixed_color_protocol_records_each_choice_but_synthetic_is_not_a_genuine_acquisition(self):
         report,_=self.audit(fixture_color_v2())
         color=report['color_outcome']
-        self.assertFalse(color['exact_score_computable'])
+        self.assertTrue(color['exact_score_computable'])
+        self.assertFalse(color['inferentially_eligible'])
         self.assertEqual(color['target_name'],'magenta')
         self.assertEqual(color['recorded_choices'],2)
         self.assertEqual(color['hits'],2)
-        self.assertIsNone(color['statistics'])
+        self.assertAlmostEqual(color['statistics']['p_value_exact'],1/64)
         indices=[word&7 for word in range(256)]
         self.assertEqual([indices.count(i) for i in range(8)],[32]*8)
 
@@ -330,16 +332,18 @@ class AnalysisTests(unittest.TestCase):
         output=build/'session-writer.ndjson'
         color_output=build/'session-color.ndjson'
         interrupted_color_output=build/'session-color-interrupted.ndjson'
+        health_failure_output=build/'session-health-failure.ndjson'
         if not binary.exists():
             subprocess.run(['cmake','--build',str(build),'--target','session_writer_fixture'],check=True)
-        subprocess.run([str(binary),str(output),str(color_output),str(interrupted_color_output)],check=True)
+        subprocess.run([str(binary),str(output),str(color_output),str(interrupted_color_output),
+                        str(health_failure_output)],check=True)
         report,samples=analyze.audit(output)
         self.assertEqual(report['schema'],2)
         self.assertEqual(report['count'],32)
         self.assertEqual(len(samples),32)
         self.assertTrue(report['acquisition_fault'])
-        self.assertEqual(report['rejected_reads'],1)
-        self.assertEqual(report['missed_slots'],1)
+        self.assertEqual(report['rejected_reads'],2)
+        self.assertEqual(report['missed_slots'],4)
         self.assertTrue(report['finalization_complete'])
         self.assertTrue(report['synthetic_data'])
         self.assertFalse(report['provenance_complete'])
@@ -348,12 +352,20 @@ class AnalysisTests(unittest.TestCase):
         color_report,_=analyze.audit(color_output)
         self.assertEqual(color_report['color_outcome']['recorded_choices'],2)
         self.assertEqual(color_report['color_outcome']['hits'],2)
-        self.assertFalse(color_report['color_outcome']['exact_score_computable'])
+        self.assertTrue(color_report['color_outcome']['exact_score_computable'])
+        self.assertFalse(color_report['color_outcome']['inferentially_eligible'])
         interrupted_report,_=analyze.audit(interrupted_color_output)
         self.assertEqual(interrupted_report['reason'],'user_stopped')
         self.assertEqual(interrupted_report['color_outcome']['recorded_choices'],1)
         self.assertEqual(interrupted_report['color_outcome']['missed_choices'],1)
         self.assertFalse(interrupted_report['color_outcome']['exact_score_computable'])
+        failed_report,_=analyze.audit(health_failure_output)
+        self.assertTrue(failed_report['structural_valid'])
+        self.assertTrue(failed_report['health_replay_agrees'])
+        self.assertTrue(failed_report['health_failed'])
+        self.assertTrue(failed_report['acquisition_fault'])
+        self.assertEqual(failed_report['reason'],'health_failure')
+        self.assertFalse(failed_report['fixed_n_eligible'])
 
     def test_control_comparison(self):
         c = self.audit(fixture())[0]

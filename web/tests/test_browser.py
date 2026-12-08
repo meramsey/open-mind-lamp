@@ -262,6 +262,79 @@ class BrowserTests(unittest.TestCase):
             self.assertEqual(starts[0]['color_outcome']['target_index'],7)
             browser.close()
 
+    def test_locked_color_study_request_keeps_fixed_target_and_budget(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            state=device_state(self.frames[5]); settings=dict(SETTINGS); writes=[]
+            def route_api(route):
+                request=route.request
+                if request.headers.get('authorization')!=f'Bearer {TOKEN}':
+                    return route.fulfill(status=401,json=dict(error='Invalid token'))
+                path=request.url.split('/api/')[1]
+                if request.method=='GET':
+                    if path=='status': return route.fulfill(json=state)
+                    if path=='settings': return route.fulfill(json=settings)
+                data=request.post_data_json; writes.append((path,data))
+                if path=='settings': settings.update(data)
+                if path=='session/start': state['session'].update(active=True,id='locked-color',reason='running',planned=data['samples'])
+                route.fulfill(json=dict(ok=True))
+            request_data={'condition':'intention','direction':'high','protocol':'locked-color-protocol',
+                'samples':32,'client_utc':'2026-12-08T12:00:00Z',
+                'study':{'status':'locked_pilot','study_id':'color-study','plan_sha256':'a'*64,
+                    'allocation_id':'B0001-S2','allocation_sha256':'b'*64},
+                'color_outcome':{'schema':'fixed-eight-way-color-v1','blocks':2,
+                    'words_per_block':16,'target_index':7,'palette_version':'open-mind-lamp-palette-v1',
+                    'mapping':'word-low-3-bits-v1','sidedness':'greater'}}
+            with tempfile.TemporaryDirectory() as tmp:
+                path=Path(tmp)/'request.json'; path.write_text(json.dumps(request_data))
+                page.route('**/api/**',route_api); page.goto(self.url)
+                page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
+                expect(page.locator('#notice')).to_contain_text('Connected locally')
+                page.locator('[name=mode]').select_option('9'); page.locator('#controls button').click()
+                expect(page.locator('#notice')).to_contain_text('walk was preserved')
+                page.locator('#study-request-file').set_input_files(str(path))
+                expect(page.locator('#study-request-state')).to_contain_text('fixed-color outcome M=2')
+                page.locator('#trial button').click()
+                expect(page.locator('#session')).to_contain_text('locked-color')
+                sent=[data for name,data in writes if name=='session/start']
+                self.assertEqual(len(sent),1)
+                self.assertEqual(sent[0]['samples'],32)
+                self.assertEqual(sent[0]['color_outcome'],request_data['color_outcome'])
+                self.assertEqual(sent[0]['study']['allocation_id'],'B0001-S2')
+            browser.close()
+
+    def test_duo_role_pairing_uses_admin_api_and_clears_link_key_field(self):
+        with sync_playwright() as p:
+            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            state=device_state(self.frames[5]); state['duo']={'schema':1,'role':'disabled',
+                'device_mac':'020000000001','peer_mac':'','paired':False,'fresh':False,
+                'stale':False,'sequence_gap':False,'sequence_received':0,'remote_sample_count':0}
+            settings=dict(SETTINGS); writes=[]
+            def route_api(route):
+                request=route.request
+                if request.headers.get('authorization')!=f'Bearer {TOKEN}':
+                    return route.fulfill(status=401,json=dict(error='Invalid token'))
+                path=request.url.split('/api/')[1]
+                if request.method=='GET':
+                    if path=='status': return route.fulfill(json=state)
+                    if path=='settings': return route.fulfill(json=settings)
+                payload=request.post_data_json; writes.append((path,payload))
+                if path=='duo/config': state['duo'].update(role=payload['role'],peer_mac=payload['peer_mac'],paired=True)
+                route.fulfill(json=dict(ok=True))
+            page.route('**/api/**',route_api); page.goto(self.url)
+            page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
+            expect(page.locator('#notice')).to_contain_text('Connected locally')
+            page.locator('#duo-config [name=role]').select_option('details_display')
+            page.locator('#duo-config [name=peer_mac]').fill('020000000002')
+            page.locator('#duo-config [name=link_key]').fill('1'*32)
+            page.locator('#duo-config button').click()
+            self.assertEqual(len(writes),1)
+            self.assertEqual(writes[0][0],'duo/config')
+            self.assertEqual(writes[0][1],{'role':'details_display','peer_mac':'020000000002','link_key':'1'*32})
+            expect(page.locator('#duo-state')).to_contain_text('details_display')
+            self.assertEqual(page.locator('#duo-config [name=link_key]').input_value(),'')
+            browser.close()
+
     def test_production_color_json_matches_browser_and_animated_snapshots(self):
         with sync_playwright() as p:
             for engine, width in ((p.chromium, 390), (p.firefox, 1280)):

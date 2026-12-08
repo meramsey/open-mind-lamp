@@ -34,7 +34,9 @@ OML_IDF_PATH="$PWD/.tools/esp-idf" ./tools/build.sh
 `tools/build.sh` reconfigures before building so the embedded commit/dirty flag,
 IDF commit, dependency-lock digest and effective sdkconfig digest are refreshed.
 The schema-2 writer records the full 32-byte ELF SHA-256 from the running
-application descriptor. Fresh configurations also request a full 64-character
+application descriptor. This is the ELF identity, **not** the SHA-256 of the
+merged downloadable `open-mind-lamp.bin`; record that separate binary digest in
+the host build manifest. Fresh configurations also request a full 64-character
 ESP-IDF panic/core-dump SHA string. The tool hashes `sdkconfig` into provenance
 but never exports its contents; ignored local `firmware/sdkconfig` files are not
 overwritten by the workflow.

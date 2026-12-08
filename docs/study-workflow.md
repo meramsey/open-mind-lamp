@@ -21,19 +21,31 @@ one intention session within each pair; both use the same preallocated high/low
 direction. Direction is balanced across blocks. This is one deliberately narrow
 design, not a claim that every study design is interchangeable.
 
-The locked-plan CLI currently supports the direction-adjusted bit-fraction
-outcome. The separate fixed-N eight-way color session is recorded and scored by
-schema 2, but its M-block choices are not yet integrated into the matched-pair
-study ledger/randomization analysis. Treat those color sessions as exploratory,
-even with an external protocol, until that study-level integration is implemented
-and independently reviewed.
+The locked-plan CLI supports two distinct outcomes: direction-adjusted bit
+fraction, or fixed-N eight-way color hit fraction. Color plans lock the target,
+palette/mapping, number of choices per session, per-choice word budget and
+sidedness. The ledger and saved export bind each color session to its randomized
+condition; study analysis compares per-session hit fractions within assigned
+pairs, while the analyzer separately reports each session's p0=1/8 score. The
+two outcome types cannot be mixed in one plan. Duo status telemetry is separate
+from both endpoints and is informational only; it cannot supply study samples.
+Schema 2 still requires the bit `direction` field for every session; color plans
+preassign `high` uniformly as a compatibility value, and the color analysis never
+uses it as an outcome, target or selection rule.
 
-Confirmatory status requires an external registration reference and a block
-count meeting the CLI's approximate power calculation for the user's own minimum
-effect. That calculation assumes independent fair bits, fixed word counts and no
-faults/exclusions; it is a planning approximation, not evidence that the effect
-is established or that the design has guaranteed power. The tool never supplies
-an effect size for the investigator.
+Confirmatory status requires an external registration reference, exact-test
+attainable p-value resolution at the declared alpha, and the lower Wilson bound
+of a seeded Monte Carlo power simulation meeting the user's target. The simulation
+uses the implemented paired sign-flip analysis, continuous production-v1 health
+state, fixed word budget, and user-declared missing/fault/exclusion rates. Its
+null/injected-effect rates and Monte Carlo errors are archived in `power_plan.json`.
+The current design is capped at 12 paired blocks, where all sign flips are exactly
+enumerated. Color-study minimum effects are risk differences from p0=1/8. The model
+assumes independent fair SDK words, the declared injection model and the supplied
+failure rates; it is not evidence that an effect is established or physical data
+follow that model. The tool never supplies an effect size or failure rate for the
+investigator. A design whose exact randomization test cannot attain alpha is
+rejected before collection, regardless of a normal approximation.
 
 ## Create the bundle before collection
 
@@ -66,8 +78,9 @@ copy, not external timestamps.
 
 ## Run one assigned session
 
-The request file contains only the next assigned condition/direction and digest
-references. Mark the slot started, then generate its request once:
+The request file contains only the next assigned condition/direction, locked
+study references and (for color plans) the predeclared color target/budget. Mark
+the slot started, then generate its request once:
 
 ```sh
 python3 analysis/src/study.py record /safe/private/study-2026-01 \
@@ -112,11 +125,11 @@ For a first-party verification archive, copy the expected result to
 `results.json` inside the bundle only after successful verification. The verifier
 then checks that expected output against a fresh recomputation within `1e-12`.
 Analysis requires no lamp, network, private token, or chat context. The exact
-randomization test flips treatment assignment within each paired block for up to
-20 blocks; larger designs use a deterministic Monte-Carlo randomization test and
-report its sampling error. Effect sizes use
-`direction * (ones/bits - 0.5)` (high `+1`, low `-1`) and paired intention-minus-
-control differences. The paired-t 95% interval uses published two-sided critical
+randomization test flips treatment assignment within each paired block. Bit-study
+effect sizes use `direction * (ones/bits - 0.5)` (high `+1`, low `-1`); color-study
+effect sizes use each session's `hits/M - 1/8`. Both compare paired
+intention-minus-control differences and never pool the two outcome types. The
+paired-t 95% interval uses published two-sided critical
 values for 1–30 degrees of freedom and a large-df asymptotic expansion thereafter;
 its method/version is recorded and it is supplementary/approximate at large df.
 With fewer than two complete blocks it is reported as not estimable. The paired

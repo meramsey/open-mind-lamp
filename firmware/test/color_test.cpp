@@ -1,4 +1,5 @@
 #include "lighting/color.hpp"
+#include "lighting/color_modes.hpp"
 #include "lighting/calibration.hpp"
 #include "lighting/matrix.hpp"
 #include "api/color_json.hpp"
@@ -28,6 +29,29 @@ int main() {
     s.gain_red=std::numeric_limits<double>::quiet_NaN(); assert(!valid(s)); s=Settings{};
     expect_rgb(driver_rgb({3,5,7},false),3,5,7); expect_rgb(driver_rgb({3,5,7},true),5,3,7);
     expect_rgb(wire_bytes({3,5,7},false),5,3,7); expect_rgb(wire_bytes({3,5,7},true),3,5,7);
+
+    // Exercise the same production mode-to-frame dispatcher used by app_main().
+    Matrix palette_matrix; palette_matrix.init(); RenderedColor palette_state;
+    ColorModes fixed_color; fixed_color.reset(Mode::ColorOutcome); fixed_color.choose_color(0);
+    s=Settings{}; s.mode=Mode::ColorOutcome; s.brightness=.125; s.saturation=1;
+    auto selected=color_mode_frame(s,fixed_color,180,0,0,0,false);
+    assert(selected.mode==Mode::ColorOutcome && selected.logical_hue==0);
+    expect_rgb(selected.commanded_rgb,32,17,17); assert(palette_matrix.show(selected));
+    palette_state.transmitted(selected,10000,true);
+    cJSON* selected_json=color_json(palette_state,10000);
+    const auto* selected_rgb=cJSON_GetObjectItemCaseSensitive(selected_json,"commanded_rgb");
+    assert(cJSON_GetArrayItem(selected_rgb,0)->valueint==32);
+    assert(cJSON_GetArrayItem(selected_rgb,1)->valueint==17);
+    assert(cJSON_GetArrayItem(selected_rgb,2)->valueint==17);
+    cJSON_Delete(selected_json);
+    ColorModes white_mode; white_mode.reset(Mode::WhiteToColor); white_mode.sample(0);
+    s.mode=Mode::WhiteToColor;
+    auto white_selected=color_mode_frame(s,white_mode,180,0,0,0,false);
+    assert(white_selected.logical_hue==0 && white_selected.saturation==.25);
+    ColorModes rainbow_mode; rainbow_mode.reset(Mode::Rainbow); rainbow_mode.sample(4);
+    s.mode=Mode::Rainbow; s.smoothing_ms=0;
+    auto rainbow_selected=color_mode_frame(s,rainbow_mode,180,0,0,0,false);
+    assert(rainbow_selected.logical_hue==180 && rainbow_selected.saturation==1);
 
     Matrix matrix; matrix.init(); RenderedColor state;
     for(bool order:{false,true}) {

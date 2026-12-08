@@ -57,6 +57,121 @@ bool Session::write_line(const char* text) {
     const size_t length=std::strlen(text);
     return file_ops_.write(text,1,length,file_)==length && file_ops_.put_character('\n',file_)=='\n';
 }
+static bool unique_recovered_keys(const cJSON* item) {
+    if (cJSON_IsObject(item)) {
+        for (const cJSON* a=item->child;a;a=a->next) {
+            if (!a->string) return false;
+            for (const cJSON* b=a->next;b;b=b->next)
+                if (!b->string || std::strcmp(a->string,b->string)==0) return false;
+        }
+    }
+    if (cJSON_IsObject(item) || cJSON_IsArray(item))
+        for (const cJSON* child=item->child;child;child=child->next)
+            if (!unique_recovered_keys(child)) return false;
+    return true;
+}
+static uint32_t recover_header_schema(const char* filename) {
+    FILE* file=std::fopen(filename,"rb");
+    if (!file) return 0;
+    char line[4096]; size_t used=0; bool complete=false,bad=false;
+    while (used<sizeof(line)-1) {
+        const int ch=std::fgetc(file);
+        if (ch==EOF) break;
+        if (ch==0) { bad=true; break; }
+        line[used++]=static_cast<char>(ch);
+        if (ch=='\n') { complete=true; break; }
+    }
+    std::fclose(file);
+    if (!complete || bad || !used) return 0;
+    line[used-1]=0;
+    cJSON* header=cJSON_ParseWithOpts(line,nullptr,true);
+    const auto* type=header ? cJSON_GetObjectItemCaseSensitive(header,"type") : nullptr;
+    const auto* schema=header ? cJSON_GetObjectItemCaseSensitive(header,"schema") : nullptr;
+    uint32_t result=0;
+    if (cJSON_IsObject(header) && unique_recovered_keys(header) &&
+        cJSON_IsString(type) && std::strcmp(type->valuestring,"header")==0 &&
+        cJSON_IsNumber(schema) && std::isfinite(schema->valuedouble) &&
+        std::floor(schema->valuedouble)==schema->valuedouble &&
+        (schema->valueint==1 || schema->valueint==2)) {
+        static constexpr const char* schema1_keys[]={"type","schema","id","firmware","idf","source",
+            "entropy_config","algorithm","condition","direction","protocol","client_utc","clock",
+            "planned_samples","start_us","initial_hue","settings"};
+        static constexpr const char* schema2_keys[]={"type","schema","id","firmware","idf","source",
+            "entropy_config","algorithm","condition","direction","protocol","client_utc","clock",
+            "planned_samples","start_us","initial_hue","settings","health_initial_state","provenance",
+            "study","walk_initial_state","walk_reset","display_replay","display_algorithm",
+            "planned_attempts","color_outcome","color_mode_initial_state"};
+        const char* const* keys=schema->valueint==1?schema1_keys:schema2_keys;
+        const size_t key_count=schema->valueint==1
+            ? sizeof(schema1_keys)/sizeof(schema1_keys[0])
+            : sizeof(schema2_keys)/sizeof(schema2_keys[0]);
+        bool exact=cJSON_GetArraySize(header)==static_cast<int>(key_count);
+        for (const cJSON* a=header->child;exact && a;a=a->next) {
+            if (!a->string) { exact=false; break; }
+            for (const cJSON* b=a->next;b;b=b->next)
+                if (!b->string || std::strcmp(a->string,b->string)==0) { exact=false; break; }
+        }
+        for (size_t i=0;i<key_count;++i)
+            if (!cJSON_GetObjectItemCaseSensitive(header,keys[i])) exact=false;
+        const auto* id=cJSON_GetObjectItemCaseSensitive(header,"id");
+        const auto* firmware=cJSON_GetObjectItemCaseSensitive(header,"firmware");
+        const auto* idf=cJSON_GetObjectItemCaseSensitive(header,"idf");
+        const auto* settings=cJSON_GetObjectItemCaseSensitive(header,"settings");
+        if (!cJSON_IsString(id) || std::strlen(id->valuestring)!=16 ||
+            std::strspn(id->valuestring,"0123456789abcdefABCDEF")!=16 ||
+            !cJSON_IsString(firmware) || !firmware->valuestring[0] ||
+            !cJSON_IsString(idf) || !idf->valuestring[0] || !cJSON_IsObject(settings)) exact=false;
+        if (exact) result=static_cast<uint32_t>(schema->valueint);
+    }
+    cJSON_Delete(header);
+    return result;
+}
+static bool recover_terminal_footer(const char* filename,uint32_t schema) {
+    FILE* file=std::fopen(filename,"rb");
+    if(!file) return false;
+    bool valid=false;
+    if(std::fseek(file,0,SEEK_END)==0) {
+        const long end=std::ftell(file);
+        if(end>1 && std::fseek(file,end-1,SEEK_SET)==0 && std::fgetc(file)=='\n') {
+            long start=end-2;
+            while(start>=0) {
+                if(std::fseek(file,start,SEEK_SET)!=0) break;
+                if(std::fgetc(file)=='\n') { ++start; break; }
+                --start;
+            }
+            if(start<0) start=0;
+            const long length=(end-1)-start;
+            if(length>0 && length<2048 && std::fseek(file,start,SEEK_SET)==0) {
+                char line[2048]{};
+                if(std::fread(line,1,static_cast<size_t>(length),file)==static_cast<size_t>(length)) {
+                    cJSON* footer=cJSON_ParseWithOpts(line,nullptr,true);
+                    const auto* type=footer?cJSON_GetObjectItemCaseSensitive(footer,"type"):nullptr;
+                    const auto* count=footer?cJSON_GetObjectItemCaseSensitive(footer,"count"):nullptr;
+                    const auto* ones=footer?cJSON_GetObjectItemCaseSensitive(footer,"ones"):nullptr;
+                    const auto* reason=footer?cJSON_GetObjectItemCaseSensitive(footer,"reason"):nullptr;
+                    const auto* end_us=footer?cJSON_GetObjectItemCaseSensitive(footer,"end_us"):nullptr;
+                    const auto* attempts=footer?cJSON_GetObjectItemCaseSensitive(footer,"attempts"):nullptr;
+                    const auto* io_failed=footer?cJSON_GetObjectItemCaseSensitive(footer,"io_failed"):nullptr;
+                    const bool common=cJSON_IsObject(footer) && unique_recovered_keys(footer) &&
+                        cJSON_IsString(type) && std::strcmp(type->valuestring,"footer")==0 &&
+                        cJSON_IsNumber(count) && count->valuedouble>=0 &&
+                        std::floor(count->valuedouble)==count->valuedouble &&
+                        cJSON_IsNumber(ones) && ones->valuedouble>=0 &&
+                        std::floor(ones->valuedouble)==ones->valuedouble &&
+                        cJSON_IsString(reason) && reason->valuestring[0] && cJSON_IsNumber(end_us);
+                    const bool schema2=schema!=2 ||
+                        (cJSON_IsNumber(attempts) && attempts->valuedouble>=count->valuedouble &&
+                         std::floor(attempts->valuedouble)==attempts->valuedouble &&
+                         cJSON_IsFalse(io_failed));
+                    valid=common && schema2;
+                    cJSON_Delete(footer);
+                }
+            }
+        }
+    }
+    std::fclose(file);
+    return valid;
+}
 void Session::init() {
     esp_vfs_spiffs_conf_t config = {};
     config.base_path="/sessions"; config.partition_label="sessions"; config.max_files=3;
@@ -75,21 +190,21 @@ void Session::init() {
     struct stat final_file{}, partial_file{};
     const bool have_final=stat(path,&final_file)==0;
     const bool have_partial=stat(partial_path,&partial_file)==0;
-    committed_=have_final;
-    if (have_final || have_partial) {
-        const char* existing=have_final ? path : partial_path;
-        FILE* file=std::fopen(existing,"r");
-        if (file) {
-            char line[512];
-            if (std::fgets(line,sizeof(line),file)) {
-                cJSON* header=cJSON_Parse(line);
-                const auto* schema=header ? cJSON_GetObjectItemCaseSensitive(header,"schema") : nullptr;
-                if (cJSON_IsNumber(schema) && (schema->valueint==1 || schema->valueint==2)) schema_version_=schema->valueint;
-                cJSON_Delete(header);
-            }
-            std::fclose(file);
-        }
-        std::strcpy(reason_,have_final ? "retained" : "retained_incomplete");
+    const uint32_t final_schema=have_final ? recover_header_schema(path) : 0;
+    const uint32_t partial_schema=have_partial ? recover_header_schema(partial_path) : 0;
+    const bool complete_final=final_schema && recover_terminal_footer(path,final_schema);
+    if (complete_final) {
+        schema_version_=final_schema; committed_=true; export_final_path_=true;
+        std::strcpy(reason_,"retained");
+    } else if (final_schema) {
+        schema_version_=final_schema; committed_=false; export_final_path_=true;
+        std::strcpy(reason_,"retained_incomplete");
+    } else if (partial_schema) {
+        schema_version_=partial_schema; committed_=false; export_final_path_=false;
+        std::strcpy(reason_,"retained_incomplete");
+    } else if (have_final || have_partial) {
+        schema_version_=0; committed_=false; export_final_path_=have_final;
+        std::strcpy(reason_,have_final ? "retained_invalid_header" : "retained_incomplete_header");
     }
 }
 bool Session::available() const {
@@ -167,7 +282,7 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     }
     count_=0; attempts_=0; ones_=0; integrity_=AcquisitionIntegrity{}; event_sequence_=0;
     color_choices_logged_=color_choices_recorded_=color_choices_missed_=color_hits_=0;
-    stopping_=false; io_failed_=false; committed_=false; schema_version_=2;
+    stopping_=false; io_failed_=false; committed_=false; export_final_path_=false; schema_version_=2;
     completion_=DurableCompletion{};
     planned_=n->valueint; start_=esp_timer_get_time();
     std::snprintf(id_,sizeof(id_),"%08" PRIx32 "%08" PRIx32,esp_random(),esp_random());
@@ -236,8 +351,8 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     cJSON_AddStringToObject(provenance_json,"source_commit",provenance.source_commit);
     cJSON_AddStringToObject(provenance_json,"sdk_commit",provenance.sdk_commit);
     cJSON_AddBoolToObject(provenance_json,"source_dirty",provenance.source_dirty);
-    cJSON_AddStringToObject(provenance_json,"firmware_image_sha256",provenance.firmware_image_sha256);
-    cJSON_AddNumberToObject(provenance_json,"firmware_image_hash_chars",provenance.firmware_image_hash_chars);
+    cJSON_AddStringToObject(provenance_json,"firmware_elf_sha256",provenance.firmware_elf_sha256);
+    cJSON_AddNumberToObject(provenance_json,"firmware_elf_hash_chars",provenance.firmware_elf_hash_chars);
     cJSON_AddStringToObject(provenance_json,"dependency_lock_sha256",provenance.dependency_sha256);
     cJSON_AddStringToObject(provenance_json,"build_config_sha256",provenance.config_sha256);
     cJSON_AddStringToObject(provenance_json,"device_id",provenance.device_id);
@@ -279,7 +394,8 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     if (!ok) {
         io_failed_=true;
         if(file_ && file_ops_.close(file_)!=0) io_failed_=true;
-        file_=nullptr; std::strcpy(reason_,"storage_error"); return false;
+        file_=nullptr; schema_version_=0; committed_=false; export_final_path_=false;
+        std::strcpy(reason_,"storage_error"); return false;
     }
     std::strcpy(reason_,"running"); return true;
 }
@@ -354,11 +470,11 @@ int Session::sample(uint32_t word, int64_t now, uint64_t late, bool healthy, uin
     if (!file_ || io_failed_) return -1;
     const bool scored_attempt=scored_color_attempt();
     const auto attempt=attempts_++;
-    integrity_.add_missed(missed);
     if (integrity_.recovery_pending) {
         if (!event("acquisition_recovered",now,0,static_cast<int64_t>(attempt))) return -1;
         integrity_.recovery_recorded();
     }
+    integrity_.add_missed(missed);
     int color_index=-1;
     if (scored_attempt) {
         color_index=static_cast<int>(unbiased_palette_index(word));
@@ -409,6 +525,7 @@ void Session::stop(const char* reason) {
         renamed=stat(path,&existing)!=0 && file_ops_.rename_file(partial_path,path)==0;
     }
     committed_=completion_.finish(footer_written,footer_synced,closed,renamed);
+    export_final_path_=committed_;
     io_failed_=!committed_;
     if (io_failed_) std::strcpy(reason_,"storage_error");
     stopping_=false;
@@ -420,7 +537,7 @@ bool Session::clear() {
     if (stat(path,&s)==0 && file_ops_.remove_file(path)!=0) ok=false;
     if (stat(partial_path,&s)==0 && file_ops_.remove_file(partial_path)!=0) ok=false;
     if (ok) {
-        committed_=false; schema_version_=0; io_failed_=false; count_=planned_=event_sequence_=0; attempts_=0;
+        committed_=false; export_final_path_=false; schema_version_=0; io_failed_=false; count_=planned_=event_sequence_=0; attempts_=0;
         ones_=0; integrity_=AcquisitionIntegrity{};
         completion_=DurableCompletion{};
         std::strcpy(id_,""); std::strcpy(reason_,"none");
@@ -431,6 +548,7 @@ cJSON* Session::status() const {
     cJSON* j=cJSON_CreateObject();
     cJSON_AddBoolToObject(j,"active",active()); cJSON_AddBoolToObject(j,"available",available());
     cJSON_AddBoolToObject(j,"committed",committed_);
+    cJSON_AddBoolToObject(j,"header_valid",schema_version_==1 || schema_version_==2);
     cJSON_AddBoolToObject(j,"storage_ready",ready_); cJSON_AddBoolToObject(j,"io_failed",io_failed_);
     cJSON_AddBoolToObject(j,"acquisition_fault",integrity_.fault);
     cJSON_AddBoolToObject(j,"acquisition_recovered",integrity_.recovered);
@@ -445,6 +563,8 @@ cJSON* Session::status() const {
     cJSON_AddNumberToObject(j,"color_choices_recorded",color_choices_recorded_);
     cJSON_AddNumberToObject(j,"color_choices_missed",color_choices_missed_);
     cJSON_AddNumberToObject(j,"color_hits",color_hits_);
+    cJSON_AddNumberToObject(j,"color_target_index",color_protocol_?color_target_:-1);
+    cJSON_AddStringToObject(j,"color_sidedness",color_protocol_?color_sidedness_:"none");
     return j;
 }
 }

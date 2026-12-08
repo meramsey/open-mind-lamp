@@ -88,6 +88,9 @@ found; prior readiness monitoring and absence of raw-window evidence were gaps.
    ```bash
    python3 analysis/src/verify_live_rng.py --seconds 15 --output /tmp/oml-rng-ap.json
    python3 analysis/src/verify_live_rng.py --offline /tmp/oml-rng-ap.json
+   python3 tools/collect_trace.py --seconds 15 --interval .2 \
+     --output /tmp/oml-display-trace.ndjson
+   python3 analysis/src/replay_display_trace.py /tmp/oml-display-trace.ndjson
    ```
 
 4. PASS requires gap-free successful samples and at least two complete windows
@@ -105,18 +108,28 @@ found; prior readiness monitoring and absence of raw-window evidence were gaps.
    merely to test: those intentionally clear saved STA credentials. Source audit
    covers that recovery path; an explicit physical recovery test is separate.
 
-Capture bounds are 5–120 seconds (plus one outstanding HTTP timeout), a maximum
-64 KiB response and a fixed 128-event device ring (~8 KiB). New settings drop old
-trace history, not stored trials. If the ring overwrites unread events, retry at
-`--interval 0.1` or with lower sample rate chosen explicitly; gaps are never waved
-through as a proof. A slow 60-second accumulation setting needs a shorter interval
-chosen explicitly to fit two windows within the bounded capture. A capture file is
-created exclusively (owner-only); choose a new filename rather than overwriting.
+The live Walk verifier bounds captures to 5–120 seconds and polls at most every
+0.5 s. The separate full display collector polls at 0.05–0.5 s and saves one event
+per accepted/rejected acquisition, commit, settings/reset and actual frame/RMT
+result. The device's fixed 64-event RAM ring is deliberately short (about 1.2 s
+at the default sample/frame rates). A collector starts with an atomic state
+checkpoint; any later overwritten event produces a gap record and makes exact
+replay fail closed. Output files are created exclusively and owner-only.
 
-The trace endpoint `/api/rng/trace?after=N` is authenticated/read-only. It copies
-the ring under the mutex, then streams JSON outside it. There is no per-frame event
-log, extra measurement RNG read, serial spam, flash trace or diagnostic injection
-endpoint. Capture traffic may add timing jitter; actual counts/timestamps are used.
+The authenticated `/api/rng/trace?after=N` GET is read-only: it copies the bounded
+ring/checkpoint under the mutex, then streams JSON outside it. It performs no RNG
+reads, writes no flash and injects no diagnostic data. `tools/collect_trace.py`
+uses the same API with incremental sequence cursors and records disconnects and
+gaps; `analysis/src/replay_display_trace.py` independently recomputes raw-word
+membership, continuous health, commits, smoothing, palette state, HSV/gamma/gain,
+wire bytes, masks and transmission outcomes. It reproduces software commands,
+not light output. Capture traffic may add timing jitter, which is preserved as
+actual event times and render deltas.
+
+The collector/replay steps above require the version-matched firmware only after
+separately authorized deployment; they were not run against this user's lamp.
+The current board still runs the prior firmware. Never use a development
+cross-build as authority to flash or reset the preserved board.
 
 ## Modes and deterministic tests
 

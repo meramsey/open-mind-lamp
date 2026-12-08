@@ -47,8 +47,11 @@ implement blinding or allocation. The separate host study CLI supports a narrow
 paired, direction-blocked bit-outcome allocation and the browser can load one
 assigned request. This is not public preregistration or participant blinding;
 keep the allocation private when concealment is needed and register the protocol
-externally. Duo and fixed-color study-level randomization are not integrated.
-Raw source selection is fixed to hardware in production.
+externally. Fixed-color hit fraction now has a separate locked study outcome and
+paired randomization analysis; it is not pooled with the bit-fraction statistic.
+The separate Duo Details/Display board receives authenticated informational status
+only; it contributes no RNG words to the measurement stream. Raw source selection
+is fixed to hardware in production.
 
 Ordinary settings changes outside a trial preserve the live walk. A change to
 sensitivity/sample rate/accumulation first commits pending words using the old
@@ -62,13 +65,39 @@ and trial initialization have separate reset reasons.
 ## What is recorded
 
 New exports use schema 2. The header preserves schema 1's complete settings and
-raw-word contract, plus source commit/dirty flag, firmware image hash (with the
-recorded hash-prefix length), SDK commit, dependency/config hashes, pseudonymous
-device ID, boot ID, observed model/PCB marking, initial walk state, and the
+raw-word contract, plus source commit/dirty flag, the running ELF SHA-256 and its
+recorded hex-length, SDK commit, dependency/config hashes, pseudonymous device ID,
+boot ID, observed model/PCB marking, initial walk state, and the
 continuous health algorithm's exact run/window state. Client UTC remains
 unverified; acquisition times are monotonic. The study section explicitly says
 `exploratory_unplanned` until a validated external plan/allocation workflow exists.
 The API also reads legacy schema-1 files without silently upgrading them.
+
+## Optional Duo status link
+
+Duo uses two explicit roles: `measurement_light` remains the sole RNG/session
+authority; `details_display` never calls the acquisition source and displays only
+remote status using a low-brightness green/active, blue/idle, amber/stale,
+red/unpaired indicator. Pair over the trusted local admin connection by entering the peer's
+STA MAC and the same 128-bit key on both boards. Generate one privately (for
+example, with a password manager); do not paste it into chat, screenshots, shell
+history, or repository files. It is provisioned through the existing local HTTP
+admin API, so configure only on the lamp's WPA2 AP or another trusted network.
+The key is stored privately in NVS but storage-at-rest encryption is not claimed.
+
+The v1 ESP-NOW peer is encrypted with that key, and every fixed 64-byte
+little-endian message has an HMAC-SHA256-128 tag. Messages bind protocol/role,
+sender identity, boot ID, session ID, sequence, monotonic timestamp, sample count
+and a descriptive health counter. Receive buffering is fixed at eight frames;
+duplicate, out-of-order, invalid, wrong-version, wrong-peer, wrong-session,
+authentication failures and sequence gaps are rejected/accounted. A lost send is
+retried with the same sequence; repeated heartbeats restore freshness without
+duplicating an experimental observation. After three seconds without an accepted
+message, the details display marks its status stale. This telemetry is explicitly
+outside session data and cannot contribute measurement words, study allocation,
+outcomes, or optical evidence. Physical pairing, Wi-Fi channel coexistence,
+loss/reconnect, shared USB power and display behavior still require two-board
+validation.
 
 Each raw-word record includes sequential index, elapsed session microseconds,
 unsigned SDK word, scheduler lateness, missed slots and replayed health result.

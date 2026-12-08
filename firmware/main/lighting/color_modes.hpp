@@ -1,5 +1,6 @@
 #pragma once
 #include "core.hpp"
+#include "color.hpp"
 
 namespace oml {
 struct PaletteEntry { const char* name; double hue; };
@@ -59,6 +60,21 @@ public:
     }
     int index() const { return index_; }
     unsigned level() const { return level_; }
+    uint32_t words_in_step() const { return words_in_step_; }
     int32_t pending_net() const { return pending_net_; }
+    double target_hue() const { return target_hue_; }
+    double rendered_hue() const { return rendered_hue_; }
 };
+
+inline ColorFrame color_mode_frame(Settings display, ColorModes& modes, double walk_hue,
+                                   double elapsed_ms, double seconds, uint32_t activity,
+                                   bool experiment_active) {
+    double hue=walk_hue;
+    if (display.mode==Mode::WhiteToColor || display.mode==Mode::Rainbow ||
+        display.mode==Mode::ColorOutcome) {
+        hue=modes.render(elapsed_ms,display.smoothing_ms);
+        display.saturation*=modes.saturation();
+    }
+    return color_frame(display,hue,seconds,activity,experiment_active);
+}
 }

@@ -100,8 +100,11 @@ fault, it reports exact binomial scoring under `p0=1/8`, a hit-fraction Wilson
 interval, risk difference and predeclared sided tail. The exact score is
 computationally recomputable, not proof that the RNG was uniform or physically
 authentic. A missed/rejected choice or interrupted block stays in the record and
-prevents a clean fixed-N score. This per-session protocol is not yet integrated
-with the matched-pair study ledger, so it is not a locked confirmatory study.
+prevents a clean fixed-N score. In a locked color study, the CLI separately
+compares session hit fractions within the preassigned matched pairs using the
+same exact sign-flip/randomization method and user-locked policies as the bit
+study. It never pools eight-way counts with bit counts or treats color pixels as
+independent trials.
 
 ```
 python3 analysis/src/analyze.py trial.ndjson

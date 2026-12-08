@@ -129,10 +129,17 @@ function showState(state) {
   $('lamp-fields').disabled = s.active || state.calibration.active;
   $('restart-walk').disabled = s.active || state.calibration.active || !state.walk;
   $('trial-fields').disabled = s.active || state.calibration.active || s.available || state.rng_failed || !s.storage_ready;
+  const detailsOnly=state.duo?.role==='details_display';
+  $('trial-fields').disabled=$('trial-fields').disabled || detailsOnly;
+  for (const e of $('duo-config').elements) e.disabled=s.active || state.calibration.active;
+  $('duo-unpair').disabled=s.active || state.calibration.active || !state.duo?.paired;
+  $('calibration-start').disabled=detailsOnly || s.active || state.rng_failed || !state.led_ok;
   for (const e of $('wifi').elements) e.disabled = s.active || state.calibration.active;
   $('recover').disabled = s.active || state.calibration.active;
   $('stop').disabled = !s.active; $('export').disabled = !s.available || s.active; $('clear').disabled = !s.available || s.active;
   $('network').textContent = `${state.network.ap_ssid} · AP: 192.168.4.1 · LAN: ${state.network.station_ip || 'not connected'} · ${state.network.hostname}.local`;
+  const duo=state.duo || {};
+  $('duo-state').textContent=`${duo.role || 'disabled'} · device STA MAC: ${duo.device_mac || '—'} · peer: ${duo.peer_mac || '—'} · ${duo.fresh ? 'FRESH' : duo.paired ? 'STALE / DISCONNECTED' : 'UNPAIRED'} · remote ${duo.remote_session_active ? 'trial active' : 'idle'} · received #${duo.sequence_received || 0}${duo.sequence_gap ? ' · SEQUENCE GAP' : ''} · remote samples ${duo.remote_sample_count || 0} · remote health ones ${duo.remote_health_ones || 0}`;
   showCalibration(state.calibration, state);
 }
 async function poll() {
@@ -186,14 +193,18 @@ $('trial').addEventListener('submit', run(async () => {
   if (!lockedStudyRequest) data.samples = Number(data.samples);
   const mode=Number($('controls').elements.namedItem('mode').value);
   if (mode===9) {
-    if (lockedStudyRequest) throw new Error('The current locked-study plan format is for directional bit outcomes; use the separate exploratory color protocol.');
-    const blocks=Number($('color-blocks').value), words=Number($('color-words-per-block').value), total=blocks*words;
-    if (!Number.isInteger(blocks) || !Number.isInteger(words) || total<32 || total>4096)
-      throw new Error('Fixed color budget must be 32–4096 scheduled attempts.');
-    data.samples=total;
-    data.color_outcome={schema:'fixed-eight-way-color-v1',blocks,words_per_block:words,
-      target_index:Number($('color-target').value),palette_version:'open-mind-lamp-palette-v1',
-      mapping:'word-low-3-bits-v1',sidedness:$('color-sidedness').value};
+    if (lockedStudyRequest) {
+      if (!data.color_outcome || data.samples!==data.color_outcome.blocks*data.color_outcome.words_per_block)
+        throw new Error('The locked study plan does not contain a matching fixed-color protocol.');
+    } else {
+      const blocks=Number($('color-blocks').value), words=Number($('color-words-per-block').value), total=blocks*words;
+      if (!Number.isInteger(blocks) || !Number.isInteger(words) || total<32 || total>4096)
+        throw new Error('Fixed color budget must be 32–4096 scheduled attempts.');
+      data.samples=total;
+      data.color_outcome={schema:'fixed-eight-way-color-v1',blocks,words_per_block:words,
+        target_index:Number($('color-target').value),palette_version:'open-mind-lamp-palette-v1',
+        mapping:'word-low-3-bits-v1',sidedness:$('color-sidedness').value};
+    }
   } else if (data.color_outcome) throw new Error('Fixed color requests require visual mode 9.');
   await change('session/start', data); notice('Recording on the device. You may close this page.');
   if (lockedStudyRequest) {
@@ -209,8 +220,11 @@ $('study-request-file').addEventListener('change', run(async () => {
   const request=JSON.parse(await file.text());
   const study=request.study;
   const useKey=study ? `oml-study-slot-used:${study.study_id}:${study.allocation_id}` : '';
-  const requestKeys=['client_utc','condition','direction','protocol','samples','study'].sort();
+  const requestKeys=['client_utc','condition','direction','protocol','samples','study',
+    ...(request?.color_outcome ? ['color_outcome'] : [])].sort();
   const studyKeys=['allocation_id','allocation_sha256','plan_sha256','status','study_id'].sort();
+  const color=request?.color_outcome;
+  const colorKeys=['blocks','mapping','palette_version','schema','sidedness','target_index','words_per_block'].sort();
   if (!request || Object.keys(request).sort().join('|')!==requestKeys.join('|') ||
       !study || Object.keys(study).sort().join('|')!==studyKeys.join('|') ||
       !['control','intention'].includes(request.condition) || !['high','low'].includes(request.direction) ||
@@ -220,13 +234,19 @@ $('study-request-file').addEventListener('change', run(async () => {
       !/^[0-9a-f]{64}$/.test(study.plan_sha256) || !/^[0-9a-f]{64}$/.test(study.allocation_sha256) ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(study.study_id) ||
       !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(study.allocation_id) ||
+      (color && (Object.keys(color).sort().join('|')!==colorKeys.join('|') ||
+        color.schema!=='fixed-eight-way-color-v1' || color.palette_version!=='open-mind-lamp-palette-v1' ||
+        color.mapping!=='word-low-3-bits-v1' || !Number.isInteger(color.blocks) ||
+        !Number.isInteger(color.words_per_block) || color.blocks<1 || color.words_per_block<1 ||
+        color.blocks*color.words_per_block!==request.samples || !Number.isInteger(color.target_index) ||
+        color.target_index<0 || color.target_index>7 || !['greater','less','two-sided'].includes(color.sidedness))) ||
       localStorage.getItem(useKey)==='consumed')
     throw new Error('Invalid study request. Generate one with the verified host study CLI.');
   lockedStudyRequest=request;
   for (const name of ['condition','direction','protocol','samples']) {
     const element=$('trial').elements.namedItem(name); element.value=request[name]; element.disabled=true;
   }
-  $('study-request-state').textContent=`Locked ${study.status} allocation ${study.allocation_id}; do not change the registered plan.`;
+  $('study-request-state').textContent=`Locked ${study.status} allocation ${study.allocation_id}${color?' · fixed-color outcome M='+color.blocks+', target='+color.target_index:''}; configure mode 9 for color scoring. Do not change the registered plan.`;
   notice('Locked allocation request loaded. Full plan integrity is checked by the host bundle verifier.');
 }));
 $('stop').addEventListener('click', run(async () => { await change('session/stop', {}); notice('Trial stopped early and marked user_stopped.'); }));
@@ -240,6 +260,16 @@ $('clear').addEventListener('click', run(async () => {
   await change('session/clear', {}); notice('Saved trial cleared.');
 }));
 $('wifi').addEventListener('submit', run(async () => { await change('wifi', Object.fromEntries(new FormData($('wifi')))); $('wifi').reset(); notice('Wi-Fi saved. The private AP remains available.'); }));
+$('duo-config').addEventListener('submit', run(async () => {
+  const form=new FormData($('duo-config'));
+  const payload={role:form.get('role'),peer_mac:form.get('peer_mac'),link_key:form.get('link_key')};
+  await change('duo/config',payload);
+  $('duo-config').elements.namedItem('link_key').value='';
+  notice('Duo role and encrypted peer key saved on this board. Configure the other board with the reciprocal MAC and same key.');
+}));
+$('duo-unpair').addEventListener('click',run(async()=>{
+  await change('duo/unpair',{}); notice('Duo peer removed from this board; the other board must be unpaired separately.');
+}));
 $('recover').addEventListener('click', run(async () => { await change('wifi/recover', {}); notice('Home Wi-Fi forgotten.'); }));
 async function calibrate(action, observed) {
   if (calibrationBusy) return;

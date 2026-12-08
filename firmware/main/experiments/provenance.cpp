@@ -9,8 +9,8 @@ bool initialize_provenance(SessionProvenance& out) {
     const auto* app=esp_app_get_description();
     if (!app) return false;
     for (size_t i=0;i<sizeof(app->app_elf_sha256);++i)
-        std::snprintf(out.firmware_image_sha256+2*i,3,"%02x",app->app_elf_sha256[i]);
-    out.firmware_image_hash_chars=64;
+        std::snprintf(out.firmware_elf_sha256+2*i,3,"%02x",app->app_elf_sha256[i]);
+    out.firmware_elf_hash_chars=64;
     uint8_t mac[6], digest[32];
     if (esp_read_mac(mac, ESP_MAC_WIFI_STA) != ESP_OK) return false;
     static constexpr char salt[]="OpenMindLamp pseudonymous device id v1";

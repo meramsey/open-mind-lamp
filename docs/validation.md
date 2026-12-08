@@ -56,6 +56,19 @@
 - Schema-2 completion is staged as `.part`; footer write/sync, close and rename are
   all required before the export API marks it committed. The session partition is
   preflighted; incomplete files remain available and block new sessions.
+- The bb074ea review's production probes reproduced seven defects. Current
+  regressions cover actual completion counts at both study boundaries; full
+  schema recovery after a new `Session::init()` and production export marker;
+  accurately replayed health failure versus contradictory flags; repeated reject/
+  recovery misses counted once; actual mode-9 palette-to-frame rendering; exact
+  discrete p-value resolution in confirmatory power gating; and scheduled
+  missing/aborted slots without fabricated starts.
+- The RAM trace now records acquisition attempts, commits, configuration/reset
+  boundaries, actual frame inputs/outputs and transmission results. A bounded
+  authenticated read-only host collector writes explicit disconnect/gap records;
+  an independent offline replay recomputes health, walk commits, palette state,
+  smoothing, logical/commanded RGB, wire order, mask and frame failures. It does
+  not claim optical output. No flash trace writes are used.
 - The CMake 4.5.1 regression was reproduced against the pinned cJSON commit and
   fixed with a scoped CMake 4.x policy-minimum override. Isolated CMake 4.5.1
   configure/build and all four native tests then passed.
@@ -72,39 +85,53 @@
   unknown balance-window phase rather than a false contradiction or inferred pass.
 - Versioned White-to-Color/Rainbow state and fixed-block color events have host
   state/replay and browser request-path coverage. Fixed color scoring is separate
-  from the bit statistic; it remains nonconfirmatory without the locked color-study
-  workflow/registration.
+  from the bit statistic and is integrated into the locked paired color-study
+  workflow. Pilot/synthetic results remain labeled and cannot claim a genuine
+  physical acquisition or independently registered effect.
 - The fixed color protocol records and independently replays every block choice,
   rejected/missed attempt, target hit, interruption and footer count. Exact
-  binomial math is separate from bit-level stats. It is not integrated into the
-  paired-block study CLI, so this is not confirmatory study-level color analysis.
+  p0=1/8 per-session math is separate from bit-level stats; locked color plans
+  use paired session hit-fraction randomization and their own power simulation.
+  Synthetic test bundle results remain explicitly non-genuine.
+- The bounded 64-event RAM trace now contains acquisition attempts, settings/reset
+  checkpoints, exact commits, mode/palette state, render inputs, commanded RGB/
+  wire bytes and RMT success/failure. The authenticated host collector checkpoints
+  state, resumes by sequence, logs disconnects/gaps and never creates RNG reads.
+  Independent display replay fails closed on gaps and correctly marks failed RMT
+  output unknown. The separate live Walk verifier and the all-mode display replay
+  both have C++-serializer fixture coverage.
 - The user reports Solo provisionally assembled and powered successfully; final
   screws are pending. Duo remains unbuilt. See the maintained
   [apparatus record](../hardware/enclosures/apparatus_manifest.json).
 
 ## Continuation branch verification (2026-12-08)
 
-- `./tools/test.sh`: 4 native CTest targets passed (UBSan enabled) and 38 Python
+- `./tools/test.sh`: 5 native CTest targets passed (UBSan enabled) and 50 Python
   tests passed, including the supplied health-window counterexample reproduced
   against the real C++ `Health` class, schema-1/2 replay, the production `Session`
   writer/fault injection, study-ledger and synthetic bundle reruns.
-- `./tools/test-web.sh`: 8 Chromium/Firefox desktop/mobile-layout workflows passed,
+- `./tools/test-web.sh`: 10 Chromium/Firefox desktop/mobile-layout workflows passed,
   including settings preservation, explicit reset, locked request loading and
   fixed-color budget submission. These mock device HTTP; they are not firmware
   HTTP integration or Android OS Wi-Fi qualification.
 - `shellcheck -x -P "$PWD/tools" "$PWD"/tools/*.sh` and `git diff --check` passed.
 - Isolated fresh build directories using CMake 4.5.1 and 3.31.10 each configured,
-  built and passed all four native tests against the pinned cJSON checkout. The
+  built and passed all five native tests against the pinned cJSON checkout. The
   CMake 4.5.1 old-policy failure was separately reproduced before the scoped
   policy-version compatibility fix.
 - ESP-IDF 6.1 commit `fff9895c82d744c7237be8847347bdd1b07c6643`, Python 3.12.3,
-  and IDF tools installed under `/home/mike/.espressif` built the firmware. The
-  development image is not a release artifact and has not been flashed.
+  and IDF tools installed under `/home/mike/.espressif` built firmware version
+  `0.3.0-dev.1` (distinct from the board's still-running 0.2.1). The development
+  image is not a release artifact and has not been flashed.
 - The offline study-bundle test reruns only synthetic fixture data. No genuine
   experiment bundle has been independently reproduced by a second analyst; no
   scientific effect or external preregistration is claimed.
-- Duo telemetry is not implemented. The second board remains unassembled; host
-  protocol/pairing/loss-reconnect tests and all real Duo tests remain outstanding.
+- Duo software now has explicit Measurement/Light versus Details/Display roles,
+  encrypted ESP-NOW peer links, truncated HMAC-SHA256, versioned 64-byte
+  boot/session/sequence messages, bounded receive queue, duplicate/reorder/gap
+  classification, retry and stale status. The second board remains unassembled;
+  host protocol state tests passed, but real pairing, RF loss/reconnect, current,
+  optical status and two-board role/network tests remain pending.
 
 ## Current read-only lamp observation (firmware 0.2.1)
 
@@ -152,11 +179,27 @@ These validate code/build behavior, not the physical color observations.
    reported, prior data is preserved and new trials require explicit clear. Test
    full 4096-word retention, repeated session cleanup and storage failure behavior.
 10. Observe 24-hour standalone stability/heap and sampling jitter under API load.
-    Capture hardware RNG samples for independent diagnostics. Document RF/power/
-    environmental conditions; passing tests is not proof of unpredictability.
+     Capture hardware RNG samples for independent diagnostics. Document RF/power/
+     environmental conditions; passing tests is not proof of unpredictability.
+11. Only after separate deployment authorization, preserve/export the current board
+    settings/trials/backups, then install the same reviewed development build on
+    both boards without clearing storage. Record each STA MAC and generate one
+    private 128-bit pair key; provision reciprocal peer MAC/key and opposite roles
+    through the trusted local admin connection. Verify measurement board still
+    alone advances the session sample count; unplug/replug the details board and
+    interrupt RF for >3 s to observe stale/reconnect state, duplicate rejection,
+    sequence-gap reporting and eventual recovery. Do not treat remote counters as
+    session data. Repeat with the intended AP/STA channel configuration, then
+    verify the details board does not acquire or contribute sample words.
+12. With both boards on the intended shared USB supply, record input current and
+    temperature for each role, combined idle/active status traffic and max intended
+    light brightness. Observe the low-brightness status indicator for fresh active,
+    fresh idle, stale and unpaired states. Check final Duo enclosure fit/cables and
+    separately perform user-observed RGB/optical calibration on the light board.
 
-These checks require physical observation and permission to overwrite the attached
-board. Their results cannot be inferred from a successful compile or USB chip ID.
+These checks require physical observation and, for deployment, fresh authorization
+to overwrite the attached boards. Their results cannot be inferred from a successful
+compile or USB chip ID. Do not run them as part of the current software task.
 
 ## Reproducing host verification
 

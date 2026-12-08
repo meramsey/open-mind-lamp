@@ -22,7 +22,7 @@ class Session {
     FILE* file_ = nullptr;
     DurableCompletion completion_;
     bool ready_ = false, io_failed_ = false;
-    bool committed_ = false, color_protocol_ = false, stopping_ = false;
+    bool committed_ = false, export_final_path_ = false, color_protocol_ = false, stopping_ = false;
     uint32_t count_ = 0, planned_ = 0, event_sequence_ = 0, schema_version_ = 0;
     uint32_t color_blocks_=0,color_words_per_block_=0,color_target_=0;
     uint32_t color_choices_logged_=0,color_choices_recorded_=0,color_choices_missed_=0,color_hits_=0;
@@ -49,13 +49,19 @@ public:
     int sample(uint32_t word, int64_t now, uint64_t late_us, bool healthy, uint64_t missed_slots=0);
     bool scored_color_attempt() const;
     bool color_protocol() const { return color_protocol_; }
+    const char* id() const { return id_; }
     void stop(const char* reason);
     bool clear();
     bool active() const { return file_ != nullptr; }
     bool available() const;
     bool committed() const { return committed_; }
     uint32_t schema_version() const { return schema_version_; }
-    const char* export_path() const { return committed_ ? path : partial_path; }
+    const char* export_path() const { return export_final_path_ ? path : partial_path; }
+    const char* export_finalization_marker() const {
+        return schema_version_==2 && committed_
+            ? "{\"type\":\"finalization\",\"state\":\"committed\",\"algorithm\":\"close-then-rename-v1\"}\n"
+            : nullptr;
+    }
     cJSON* status() const;
     static constexpr const char* path = OML_SESSION_BASE "/trial.ndjson";
     static constexpr const char* partial_path = OML_SESSION_BASE "/trial.ndjson.part";

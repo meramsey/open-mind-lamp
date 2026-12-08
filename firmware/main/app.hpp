@@ -41,7 +41,8 @@ struct App {
         if (request_id) {
             reset_requests.remember(request_id);
         }
-        rng.reset(walk, health.words, now);
+        rng.reset(walk,health.words,settings,health.state(),color_modes,now,reason,
+                  walk_reset_count,revision,request_id);
     }
 };
 class Lock {
