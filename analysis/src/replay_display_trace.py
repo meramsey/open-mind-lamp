@@ -354,42 +354,159 @@ def verify_collector(records,allow_test=False):
     require(records and records[0].get('type')=='collector_header' and
             records[0].get('schema')==1 and records[0].get('experimental_record') is False,
             'trace collector header is missing or unsupported')
-    segments=[]; metadata=None; events=[]; gaps=0; disconnects=0; boot_boundaries=0; end=None
-    for record in records[1:]:
-        kind=record.get('type')
-        if kind=='collector_checkpoint':
-            if metadata is not None: segments.append((metadata,events)); events=[]
-            metadata=record['metadata']
-        elif kind=='event':
-            require(metadata is not None,'trace event arrived before initial checkpoint')
-            events.append(record['event'])
-        elif kind=='collector_gap': gaps+=1
-        elif kind in ('collector_disconnect','collector_reconnect'): disconnects+=1
-        elif kind=='collector_boot_boundary': boot_boundaries+=1
-        elif kind in ('snapshot','collector_duplicate_ignored'): continue
-        elif kind=='collector_end': end=record
-        else: raise ValueError(f'unknown trace collector record {kind!r}')
-    require(end is not None and end.get('gaps')==gaps and
-            end.get('checkpointed')==(metadata is not None) and
-            end.get('complete_sequence')==(metadata is not None and gaps==0),
-            'collector final sequence accounting is inconsistent')
-    require(gaps==0,'collector recorded dropped device events; exact replay fails closed')
-    if metadata is not None: segments.append((metadata,events))
-    require(segments,'collector has no saved replay checkpoint')
-    results=[]
-    for metadata,segment_events in segments:
-        source=metadata['source']
-        require(source=='esp32s3-hwrng-rf-no-sleep' or
-                (allow_test and source=='deterministic-diagnostic-TEST-ONLY'),
+    segments=[]; metadata=None; segment_events=[]; cursor=None
+    pending_snapshot=None; expected_boot_boundary=None
+    gap_records=disconnects=boot_boundaries=0; ended=False; end=None
+
+    def finish_snapshot():
+        nonlocal pending_snapshot
+        if pending_snapshot is None: return
+        require(cursor==pending_snapshot['latest_seq'],
+                f"snapshot declares sequence {pending_snapshot['latest_seq']} but records replay only through {cursor}")
+        pending_snapshot=None
+
+    def validate_metadata(candidate,checkpoint):
+        require(isinstance(candidate,dict) and candidate.get('type')=='rng_pipeline_trace' and
+                candidate.get('schema')==2 and candidate.get('trace_contract')==TRACE_CONTRACT,
+                'unsupported collector checkpoint/snapshot contract')
+        require(type(candidate.get('latest_seq')) is int and candidate['latest_seq']>=1 and
+                type(candidate.get('oldest_seq')) is int and
+                1<=candidate['oldest_seq']<=candidate['latest_seq'],
+                'invalid declared snapshot event range')
+        require(isinstance(candidate.get('device_id'),str) and
+                type(candidate.get('boot_id')) is int and candidate['boot_id']>=0,
+                'checkpoint/snapshot device and boot identity is malformed')
+        require(candidate.get('source')=='esp32s3-hwrng-rf-no-sleep' or
+                (allow_test and candidate.get('source')=='deterministic-diagnostic-TEST-ONLY'),
                 'trace source is not genuine supported hardware or explicitly permitted synthetic test data')
-        require(metadata['schema']==2 and metadata['trace_contract']==TRACE_CONTRACT,
-                'unsupported checkpoint replay contract')
-        state=init_state(metadata['replay_checkpoint'])
-        state=replay_events(segment_events,state)
-        results.append(segment_result(source,metadata.get('device_id'),metadata.get('boot_id'),state))
-    return {'schema':'open-mind-lamp-display-replay-v1','segments':results,'gaps':gaps,
+        if checkpoint:
+            replay=candidate.get('replay_checkpoint')
+            require(isinstance(replay,dict) and replay.get('event_seq')==candidate['latest_seq'],
+                    'checkpoint sequence does not match the declared device cursor')
+
+    for index,record in enumerate(records[1:],start=1):
+        require(not ended,'collector records appear after collector_end')
+        require(isinstance(record,dict) and isinstance(record.get('type'),str),
+                f'malformed collector record at index {index}')
+        kind=record['type']
+        if kind=='collector_checkpoint':
+            finish_snapshot()
+            if metadata is None:
+                require(expected_boot_boundary is None and not segments,
+                        'initial checkpoint has an unexplained preceding boot boundary')
+            else:
+                require(expected_boot_boundary is not None,
+                        'new checkpoint silently skips an interval without a boot-boundary record')
+                actual=(record.get('metadata',{}).get('device_id'),record.get('metadata',{}).get('boot_id'))
+                require(actual==expected_boot_boundary['new_device_boot'],
+                        'boot-boundary declaration does not match the next checkpoint identity')
+                segments.append((metadata,segment_events,cursor))
+            metadata=record.get('metadata'); segment_events=[]
+            validate_metadata(metadata,checkpoint=True)
+            checkpoint=metadata['replay_checkpoint']
+            cursor=checkpoint['event_seq']
+            require(record['metadata'].get('oldest_seq')<=cursor<=record['metadata'].get('latest_seq'),
+                    'checkpoint cursor lies outside its declared device range')
+            expected_boot_boundary=None
+        elif kind=='snapshot':
+            finish_snapshot()
+            require(metadata is not None and expected_boot_boundary is None,
+                    'snapshot arrived before an initial or post-boot checkpoint')
+            snapshot=record.get('metadata')
+            validate_metadata(snapshot,checkpoint=False)
+            require((snapshot.get('device_id'),snapshot.get('boot_id'))==
+                    (metadata.get('device_id'),metadata.get('boot_id')),
+                    'snapshot device/boot identity changed without a boot boundary')
+            require(snapshot['latest_seq']>=cursor,
+                    'snapshot latest sequence regressed behind the already collected cursor')
+            pending_snapshot=snapshot
+        elif kind=='event':
+            require(metadata is not None and pending_snapshot is not None,
+                    'event lacks a preceding checkpoint and snapshot range declaration')
+            event=record.get('event')
+            require(isinstance(event,dict) and type(event.get('seq')) is int,
+                    'collector event has no integer sequence')
+            seq=event['seq']
+            require(pending_snapshot['oldest_seq']<=seq<=pending_snapshot['latest_seq'],
+                    'event lies outside the snapshot range that declares it')
+            require(seq==cursor+1,
+                    f'event sequence {seq} does not continue verified cursor {cursor}; an explicit gap record is required')
+            cursor=seq; segment_events.append(event)
+        elif kind=='collector_gap':
+            require(metadata is not None and pending_snapshot is not None,
+                    'gap lacks a preceding checkpoint and snapshot range declaration')
+            first,last=record.get('first_missing_seq'),record.get('last_missing_seq')
+            require(type(first) is int and type(last) is int and first==cursor+1 and last>=first and
+                    last<=pending_snapshot['latest_seq'] and type(record.get('after_seq')) is int and
+                    record.get('after_seq')==cursor and
+                    type(record.get('reported_oldest_seq')) is int and
+                    record.get('reported_oldest_seq')==pending_snapshot['oldest_seq'],
+                    'gap declaration does not exactly continue the cursor within its snapshot range')
+            cursor=last; gap_records+=1
+        elif kind=='collector_duplicate_ignored':
+            require(metadata is not None and pending_snapshot is not None,
+                    'duplicate record lacks a preceding checkpoint and snapshot range declaration')
+            seq=record.get('seq')
+            require(type(seq) is int and pending_snapshot['oldest_seq']<=seq<=cursor and
+                    seq<=pending_snapshot['latest_seq'] and type(record.get('after_seq')) is int and
+                    record.get('after_seq')==cursor,
+                    'duplicate record is not an already collected sequence from this snapshot')
+        elif kind in ('collector_disconnect','collector_reconnect'):
+            if metadata is None:
+                require(expected_boot_boundary is None and cursor is None and
+                        type(record.get('after_seq')) is int and
+                        record.get('after_seq')==2**64-1,
+                        'pre-checkpoint disconnect/reconnect has an invalid initial cursor')
+            else:
+                finish_snapshot()
+                require(expected_boot_boundary is None and type(record.get('after_seq')) is int and
+                        record.get('after_seq')==cursor,
+                        'disconnect/reconnect cursor disagrees with the verified stream')
+            disconnects+=1
+        elif kind=='collector_boot_boundary':
+            finish_snapshot()
+            require(metadata is not None and expected_boot_boundary is None and
+                    tuple(record.get('previous_device_boot',()))==
+                    (metadata.get('device_id'),metadata.get('boot_id')) and
+                    type(record.get('after_seq')) is int and record.get('after_seq')==cursor,
+                    'boot boundary does not close the current device segment')
+            new_identity=record.get('new_device_boot')
+            require(isinstance(new_identity,(list,tuple)) and len(new_identity)==2 and
+                    new_identity!=(metadata.get('device_id'),metadata.get('boot_id')),
+                    'boot boundary has an invalid or unchanged next identity')
+            expected_boot_boundary={'new_device_boot':tuple(new_identity)}
+            boot_boundaries+=1
+        elif kind=='collector_end':
+            finish_snapshot()
+            require(metadata is not None and expected_boot_boundary is None,
+                    'collector ended without an active checkpointed segment')
+            require(type(record.get('after_seq')) is int and record.get('after_seq')==cursor,
+                    f"collector_end declares {record.get('after_seq')} but the verified cursor is {cursor}")
+            computed_complete=(gap_records==0)
+            require(record.get('checkpointed') is True and type(record.get('gaps')) is int and
+                    record.get('gaps')==gap_records and type(record.get('disconnects')) is int and
+                    record.get('disconnects')==disconnects and
+                    record.get('complete_sequence') is computed_complete,
+                    'collector_end summary contradicts independently recomputed sequence accounting')
+            end=record; ended=True
+        else:
+            raise ValueError(f'unknown collector record {kind!r}')
+
+    require(ended and end is not None,'collector end record is missing')
+    if metadata is not None: segments.append((metadata,segment_events,cursor))
+    require(segments,'collector has no saved replay checkpoint')
+    require(gap_records==0,'collector recorded dropped device events; exact replay fails closed')
+    results=[]
+    for segment_metadata,segment_stream,segment_endpoint in segments:
+        state=init_state(segment_metadata['replay_checkpoint'])
+        state=replay_events(segment_stream,state)
+        require(state['last_event_seq']==segment_endpoint,
+                'replayed segment endpoint differs from its last declared snapshot/checkpoint cursor')
+        results.append(segment_result(segment_metadata['source'],segment_metadata.get('device_id'),
+            segment_metadata.get('boot_id'),state))
+    return {'schema':'open-mind-lamp-display-replay-v1','segments':results,'gaps':gap_records,
         'disconnects':disconnects,'boot_boundaries':boot_boundaries,'complete_sequence':True,
-        'synthetic_data':any(row['synthetic_data'] for row in results),
+        'final_sequence':cursor,'synthetic_data':any(row['synthetic_data'] for row in results),
         'display_output_known':all(row['display_output_known'] for row in results),
         'interpretation':'Exact software replay from recorded checkpoints and raw/commit/frame/transmission events; not an optical measurement or proof of physical RNG quality.'}
 

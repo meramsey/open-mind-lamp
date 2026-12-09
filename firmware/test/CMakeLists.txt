@@ -49,6 +49,12 @@ target_compile_features(duo_test PRIVATE cxx_std_17)
 target_compile_options(duo_test PRIVATE -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 target_link_options(duo_test PRIVATE -fsanitize=undefined)
 add_test(NAME duo_protocol COMMAND duo_test)
+add_executable(status_route_test status_route_test.cpp)
+target_compile_features(status_route_test PRIVATE cxx_std_17)
+target_include_directories(status_route_test PRIVATE stubs ../main)
+target_compile_options(status_route_test PRIVATE -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
+target_link_options(status_route_test PRIVATE -fsanitize=undefined)
+add_test(NAME status_route_integration COMMAND status_route_test)
 
 add_executable(session_writer_fixture session_writer_fixture.cpp
     ../main/experiments/session.cpp ../main/lighting/core.cpp)

@@ -624,9 +624,9 @@ def audit(path, recover_truncated=False):
             block_reports.append({'block':choice['block'],'attempt_i':choice['attempt_i'],
                 'status':('incomplete_budget' if not block_complete else choice['status']),
                 'color_index':choice['color_index'],'hit':choice['hit'],'budget_complete':block_complete})
-        exact_ready=(reason=='completed' and len(color_choices)==color_plan['blocks'] and
+        score_computable=(len(color_choices)==color_plan['blocks'] and
             all(item['status']=='recorded' and item['budget_complete'] for item in block_reports) and
-            schedule_complete and not fault and health_consistent and finalization_ok)
+            schedule_complete)
         color_outcome_result={'schema':'fixed-eight-way-color-score-v1',
             'palette_version':color_plan['palette_version'],'target_index':color_plan['target_index'],
             'target_name':named_palette_name(color_plan['target_index']),
@@ -635,13 +635,13 @@ def audit(path, recover_truncated=False):
             'recorded_choices':sum(c['status']=='recorded' for c in color_choices),
             'missed_choices':sum(c['status']=='missed' for c in color_choices),
             'hits':sum(c['status']=='recorded' and c['hit'] for c in color_choices),
-            'blocks':block_reports,'exact_score_computable':exact_ready,
-            'inferentially_eligible':bool(exact_ready and provenance_ok and not synthetic_data and
-                study_status=='locked_confirmatory'),
+            'blocks':block_reports,'exact_score_computable':score_computable,
+            'declared_study_status':study_status,'study_bundle_verified':False,
+            'inferentially_eligible':False,
             'assumption':'Independent uniform 32-bit unmodified SDK words imply an unbiased low-three-bit index; file labels do not authenticate a physical source.',
             'interpretation':'Scored choices are fixed by attempt index, not by display saturation or participant observation; misses remain in the schedule.'}
         color_outcome_result['statistics']=(color_binomial_statistics(color_plan['blocks'],
-            color_outcome_result['hits'],color_plan['sidedness']) if exact_ready else None)
+            color_outcome_result['hits'],color_plan['sidedness']) if score_computable else None)
     exploratory_ok, exploratory_reason = exploratory_suitability(
         header,samples,reason,raw_complete,health_or_fault,truncated,
         finalization_ok if schema==2 else None,synthetic_data)

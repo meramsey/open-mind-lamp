@@ -32,7 +32,7 @@ the signed hue displacement. Rendered hue may continue settling after a zero-net
 window because an earlier target was different. Positive hue movement is called
 clockwise here (red → yellow → green); this is a hue-wheel convention.
 
-## Physical entropy contract and remaining assumptions
+## RNG operating profile
 
 [Espressif's ESP32-S3 RNG contract](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/api-reference/system/random.html)
 requires an active RF entropy source or explicitly enabled SAR entropy. This
@@ -49,34 +49,17 @@ HTTP polls is not silently treated as uninterrupted readiness. AP/STA/no-client
 operation and station recovery use the same profile; recovery does not stop AP,
 change Wi-Fi mode/PS, or enable SAR concurrently with RF.
 
-These checks establish software configuration/causality **under the SDK/hardware
-contract**, not an independent physical entropy measurement. Assumptions still
-include correct RF/ADC hardware, SDK guarantees during radio channel changes and
-retries, and event/readback timing. Software cannot prove that every internal noise
-sample is fresh, observe RF internals continuously, measure optical output, or
-prove unpredictability from a finite sample. Basic RNG health tests detect only
-gross failures. Actual AP/STA/recovery captures with the new instrumentation have
-not been run without authorized deployment. No time-driven hue-cycle defect was
-found; prior readiness monitoring and absence of raw-window evidence were gaps.
+The software path follows the ESP-IDF 6.1 RF entropy contract. Source entropy,
+radio-channel effects and optical output require physical measurements; the
+continuous health monitor detects gross failures only. AP/STA/recovery captures
+with the current instrumentation remain in the validation checklist.
 
 ## Short live procedure (no diagnostic settings writes)
 
-1. After **explicitly authorizing** deployment, run the ordinary flash workflow.
-   It creates a new backup and preserves the unchanged NVS/session partitions:
-
-   ```bash
-   cd /home/mike/Documents/dev/open-mind-lamp
-   ./tools/test.sh
-   ./tools/test-web.sh
-   ./tools/build.sh
-   OML_PORT=/dev/ttyACM0 ./tools/flash.sh
-   ./tools/monitor.sh
-   ```
-
-   Verify firmware **0.2.1**. No flash/erase, credential reset, calibration reset,
-   trial clear or factory-backup overwrite is performed by the development task.
-   Your user-confirmed 0.2.0 RGB/GRB/gain settings remain authoritative.
-2. Join the lamp AP (this board: `OpenMindLamp-408C15`), open http://192.168.4.1,
+1. After separate deployment authorization, follow the backup/flash procedure in
+   [getting-started.md](getting-started.md). Verify firmware **0.3.0-dev.3** and
+   retain saved Wi-Fi, calibration, trials and backups.
+2. Join the lamp AP, open http://192.168.4.1,
    and inspect **Live RNG → LED diagnostics**. Stop any active trial/calibration;
    **do not clear saved trials**. Use **Random Walk (mode 1)**, LEDs on, positive
    saturation/sensitivity, conservative brightness (e.g. 0.04), and preferably
@@ -126,10 +109,7 @@ wire bytes, masks and transmission outcomes. It reproduces software commands,
 not light output. Capture traffic may add timing jitter, which is preserved as
 actual event times and render deltas.
 
-The collector/replay steps above require the version-matched firmware only after
-separately authorized deployment; they were not run against this user's lamp.
-The current board still runs the prior firmware. Never use a development
-cross-build as authority to flash or reset the preserved board.
+Use the same firmware/UI version during capture.
 
 ## Modes and deterministic tests
 

@@ -88,23 +88,24 @@ record is confirmatory-ineligible; useful descriptive analysis remains available
 Schema 2 replays the continuous health monitor from its recorded initial
 run/window state, validates ordered acquisition fault/recovery events and
 session-specific counters, and requires a firmware-committed export marker.
-Observed acquisition faults or incomplete finalization remain descriptive-only.
-The writer declares raw-bit-only replay: nominal timestamps do not reconstruct
-jitter-dependent commits, LED transmissions or optical output.
+Observed acquisition faults and incomplete finalization remain descriptive.
+Session exports contain raw words and scored choices; the separate bounded RAM
+display trace captures jitter-dependent commits, frames and transmission results.
 
-For mode 9, schema 2 additionally records one low-three-bit eight-way choice at
-the first scheduled attempt of each fixed block. The analyzer verifies event
-sequence, choice-to-raw-word mapping, hits/misses and block budget. When every
-scheduled choice is recorded and the session has no acquisition/health/storage
-fault, it reports exact binomial scoring under `p0=1/8`, a hit-fraction Wilson
-interval, risk difference and predeclared sided tail. The exact score is
-computationally recomputable, not proof that the RNG was uniform or physically
-authentic. A missed/rejected choice or interrupted block stays in the record and
-prevents a clean fixed-N score. In a locked color study, the CLI separately
-compares session hit fractions within the preassigned matched pairs using the
-same exact sign-flip/randomization method and user-locked policies as the bit
-study. It never pools eight-way counts with bit counts or treats color pixels as
-independent trials.
+For mode 9, schema 2 records one low-three-bit choice at the first scheduled
+attempt of each block. The analyzer checks event order, word mapping, hits/misses
+and block budget. A complete schedule yields the p0=1/8 exact score, Wilson
+interval, risk difference and predeclared tail under the independent-uniform
+eight-way model. Score computability is separate from integrity and eligibility.
+A missed/rejected choice or interrupted block prevents a complete fixed-N score.
+Locked color studies compare paired session hit fractions with the exact sign-flip
+test and user-locked policies. They never pool color and bit outcomes or treat
+pixels as independent trials.
+
+For a standalone audit, `exact_score_computable` describes whether recorded
+choices support the calculation. `declared_study_status` reports the header value;
+`study_bundle_verified` and `inferentially_eligible` remain false. See the
+[study workflow](study-workflow.md) for bundle verification and eligibility rules.
 
 ```
 python3 analysis/src/analyze.py trial.ndjson
@@ -113,15 +114,14 @@ python3 analysis/src/analyze.py control.ndjson intention.ndjson --compare
 ```
 
 CSV includes word/timing/health; raw binary is four-byte little-endian words.
-Analyze bits LSB-first when order matters. These formats support independent
-tools such as PractRand or dieharder, but a single short session has limited
-test power. Passing any test suite never proves unpredictability or physical entropy.
+Analyze bits LSB-first when order matters. These formats can be tested with tools
+such as PractRand or dieharder; short sessions provide limited test power.
 
 `--compare` uses a separate `exploratory_comparison_eligible` flag: complete,
 completed schema-1 or schema-2 control/intention records with the supported source
 label, no observed health contradiction, and (for schema 2) committed finalization
 and no acquisition fault. It reports exclusions and refuses incompatible
-declared protocol, direction, settings, source or algorithm. Source/protocol labels
-are not authenticated. Compatible inputs get a version-labeled pooled-bit
-two-proportion normal approximation, still exploratory; it does not correct
-multiplicity, pairing or session clustering and is never confirmatory evidence.
+declared protocol, direction, settings, source or algorithm. Compatible inputs get
+a versioned pooled-bit two-proportion normal approximation. It is descriptive and
+does not adjust for multiplicity, pairing or session clustering; use the locked
+paired-session workflow for that design.

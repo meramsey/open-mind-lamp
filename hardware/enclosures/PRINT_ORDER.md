@@ -1,19 +1,16 @@
 # Print order — design 1.0-fit-prototype
 
-Individual STL files are already oriented. Use millimetres, 100% scale, normal
-mode (not vase mode) for the shade. The supplied 0.20 mm structural and 0.16 mm
-white-part layer heights are starting points, not a measured P1S profile. For a
-0.4 mm nozzle, start with 3 walls, 15–20% gyroid and 4–5 top/bottom layers on
-structural parts. Follow the filament maker's profile; inspect first layers,
-bridges and slicer estimates. No tested 3MF, G-code, print time or material
-estimate is supplied.
+STLs are oriented in millimetres. Slice at 100% scale, use normal mode for the
+shade, and follow the filament maker's profile. The listed layer heights and
+infill are starting settings, not a printer profile. Inspect bridges and use the
+slicer for material/time estimates; the project supplies no 3MF or G-code.
 
 ## First-time fit and print
 
 1. Print `stl/common/lamp_board_carrier.stl` and the number of keepers in
    [BOM.md](BOM.md). Check the unpowered bare board sits flat without pressure.
-2. Print shade socket/ring and USB route coupons. Test the actual cable and plug;
-   coupons do not guarantee full-case fit.
+2. Print shade socket/ring and USB route coupons. Check the actual cable and plug
+   before printing the full enclosure.
 3. Optionally compare the three diffusion tiles using the intended white
    filament, held away from powered LEDs.
 4. Print one selected enclosure variant, then the common optical parts, one
@@ -33,7 +30,7 @@ Print one carrier, two keepers, one each of `duo_base`, `duo_top_deck`,
 `duo_usb_gate`, `duo_lamp_shelf`, `duo_display_panel`, and `duo_display_bezel`,
 one mixing baffle, one selected shade thickness, four single-foot pads, and
 optionally one selected 0.6 or 0.4 mm display window. Do not print both window
-alternatives. Duo is not physically assembled or qualified.
+alternatives. See [VALIDATION.md](VALIDATION.md) for Duo assembly/test status.
 
 ## Continue the reported, already-started Solo build
 

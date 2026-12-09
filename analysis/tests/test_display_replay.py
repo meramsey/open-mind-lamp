@@ -30,6 +30,108 @@ class DisplayReplayTests(unittest.TestCase):
         cls.mode_documents=[json.loads(line) for line in
             subprocess.check_output([str(build/'display_modes_fixture')],text=True).splitlines()]
 
+    def collector_records_from_production_snapshots(self):
+        snapshots=self.document['snapshots']
+        records=[{'type':'collector_header','schema':1,'experimental_record':False,
+                  'poll_interval_seconds':.2,'bounded_ram_events':64}]
+        first={key:value for key,value in snapshots[0].items() if key!='events'}
+        records.append({'type':'collector_checkpoint','metadata':first})
+        cursor=first['latest_seq']
+        for snapshot in snapshots[1:]:
+            metadata={key:value for key,value in snapshot.items() if key!='events'}
+            records.append({'type':'snapshot','metadata':metadata})
+            for event in snapshot['events']:
+                if event['seq']<=cursor:
+                    records.append({'type':'collector_duplicate_ignored','seq':event['seq'],'after_seq':cursor})
+                else:
+                    records.append({'type':'event','event':event}); cursor=event['seq']
+                    if event['seq']==6:
+                        records.append({'type':'collector_duplicate_ignored','seq':6,'after_seq':cursor})
+        records.append({'type':'collector_end','after_seq':cursor,'gaps':0,'disconnects':0,
+                        'checkpointed':True,'complete_sequence':True})
+        # The actual append-only NDJSON serializer used by the network collector.
+        with tempfile.TemporaryDirectory() as tmp:
+            output=Path(tmp)/'collector.ndjson'
+            with output.open('w',encoding='utf-8') as handle:
+                for record in records: collector.write_record(handle,record)
+            return [json.loads(line) for line in output.read_text().splitlines()]
+
+    def test_collector_replay_reconciles_declared_snapshot_and_end_cursors(self):
+        complete=self.collector_records_from_production_snapshots()
+        result=display.verify_collector(complete,allow_test=True)
+        self.assertTrue(result['complete_sequence'])
+        self.assertEqual(result['segments'][0]['last_event_sequence'],17)
+        self.assertEqual(result['segments'][0]['events_replayed'],12)
+
+        missing_last=copy.deepcopy(complete)
+        missing_last.remove(next(r for r in missing_last if r['type']=='event' and r['event']['seq']==17))
+        with self.assertRaisesRegex(ValueError,'snapshot declares sequence 17'):
+            display.verify_collector(missing_last,allow_test=True)
+
+        missing_all=copy.deepcopy(complete)
+        missing_all=[r for r in missing_all if r['type'] not in ('event','collector_duplicate_ignored')]
+        with self.assertRaisesRegex(ValueError,'snapshot declares sequence 9'):
+            display.verify_collector(missing_all,allow_test=True)
+
+        after_end=copy.deepcopy(complete)
+        after_end.append({'type':'collector_disconnect','after_seq':17})
+        with self.assertRaisesRegex(ValueError,'after collector_end'):
+            display.verify_collector(after_end,allow_test=True)
+        contradictory_end=copy.deepcopy(complete)
+        contradictory_end[-1]['disconnects']=1
+        with self.assertRaisesRegex(ValueError,'summary contradicts'):
+            display.verify_collector(contradictory_end,allow_test=True)
+        duplicate_end=copy.deepcopy(complete)
+        duplicate_end.append(copy.deepcopy(complete[-1]))
+        with self.assertRaisesRegex(ValueError,'after collector_end'):
+            display.verify_collector(duplicate_end,allow_test=True)
+
+        contradictory=copy.deepcopy(complete)
+        contradictory[-1]['after_seq']=18
+        with self.assertRaisesRegex(ValueError,'declares 18'):
+            display.verify_collector(contradictory,allow_test=True)
+
+    def test_legitimate_checkpoint_snapshot_with_no_new_events_is_complete(self):
+        snapshot=self.document['snapshots'][-1]
+        metadata={key:value for key,value in snapshot.items() if key!='events'}
+        records=[{'type':'collector_header','schema':1,'experimental_record':False},
+            {'type':'collector_checkpoint','metadata':metadata},
+            {'type':'snapshot','metadata':metadata},
+            {'type':'collector_end','after_seq':snapshot['latest_seq'],'gaps':0,
+             'disconnects':0,'checkpointed':True,'complete_sequence':True}]
+        result=display.verify_collector(records,allow_test=True)
+        self.assertTrue(result['complete_sequence'])
+        self.assertEqual(result['segments'][0]['events_replayed'],0)
+        self.assertEqual(result['final_sequence'],snapshot['latest_seq'])
+
+    def test_collector_boot_boundary_starts_a_new_verified_segment(self):
+        snapshots=self.document['snapshots']
+        first={key:value for key,value in snapshots[0].items() if key!='events'}
+        second={key:value for key,value in snapshots[1].items() if key!='events'}
+        next_boot={key:value for key,value in snapshots[-1].items() if key!='events'}
+        previous=(first['device_id'],first['boot_id'])
+        current=(previous[0]+'-reboot',previous[1]+1)
+        next_boot['device_id'],next_boot['boot_id']=current
+        records=[{'type':'collector_header','schema':1,'experimental_record':False},
+            {'type':'collector_checkpoint','metadata':first},
+            {'type':'snapshot','metadata':second}]
+        cursor=first['latest_seq']
+        for event in snapshots[1]['events']:
+            if event['seq']>cursor:
+                records.append({'type':'event','event':event}); cursor=event['seq']
+        self.assertEqual(cursor,second['latest_seq'])
+        records.extend([
+            {'type':'collector_boot_boundary','previous_device_boot':list(previous),
+             'new_device_boot':list(current),'after_seq':cursor},
+            {'type':'collector_checkpoint','metadata':next_boot},
+            {'type':'collector_end','after_seq':next_boot['latest_seq'],'gaps':0,
+             'disconnects':0,'checkpointed':True,'complete_sequence':True}])
+        result=display.verify_collector(records,allow_test=True)
+        self.assertEqual(result['boot_boundaries'],1)
+        self.assertEqual(len(result['segments']),2)
+        self.assertEqual(result['segments'][0]['last_event_sequence'],second['latest_seq'])
+        self.assertEqual(result['segments'][1]['events_replayed'],0)
+
     def test_actual_cpp_trace_serializer_replays_raw_commits_and_frames(self):
         with self.assertRaisesRegex(ValueError,'not genuine supported hardware'):
             display.verify_snapshots(self.document['snapshots'])

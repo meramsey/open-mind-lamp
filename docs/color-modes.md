@@ -1,10 +1,9 @@
 # Versioned palette modes
 
-The existing continuous `Random color walk` (mode 1) retains its prior meaning.
-The following decorative modes are Open Mind Lamp design decisions, not exact
-reproductions of the Psyleron handbook. They do not add a significance display or
-turn LEDs/frames into independent trials. Normal brightness ceilings, gamma,
-channel gains/order and user calibration still apply.
+The continuous `Random color walk` (mode 1) is unchanged. Modes 7 and 8 use the
+published palette below for decorative activation; mode 9 is the separate scored
+eight-way protocol. All modes use the standard brightness, gamma, channel order
+and saved calibration settings.
 
 ## Published palette v1
 
@@ -19,15 +18,12 @@ channel gains/order and user calibration still apply.
 | 6 | purple | `(275, 1, 1)` | `#9500FF` |
 | 7 | magenta | `(315, 1, 1)` | `#FF00BF` |
 
-The RGB column is the pre-gamma logical sRGB conversion at full saturation/value,
-not a measured optical output. Brightness, the existing 2.2 gamma mapping, channel
-gains/order and display medium change the final command or perceived light. The
-index wheel has eight equally likely conceptual positions, but the actual
-named RGB/HSV colors are not equally separated by 45° hue. The source-level
-palette in `firmware/main/lighting/color_modes.hpp` is the numerical authority.
-Index selection uses the low three bits of a 32-bit unmodified SDK word; under
-the stated uniform-word assumption, eight divides 2^32 exactly, so this mapping
-has no modulo bias.
+The RGB column is the pre-gamma logical conversion at full saturation/value.
+Brightness, gamma, channel gains/order and LED medium affect the final command.
+Palette hues are not evenly spaced. The numerical table in
+`firmware/main/lighting/color_modes.hpp` is authoritative. Index selection uses
+the low three bits of a 32-bit SDK word; under uniform words, this mapping is
+unbiased because eight divides 2^32 exactly.
 
 ## White-to-Color v1 (mode 7)
 
@@ -58,11 +54,10 @@ the adjacent palette hue; the ordinary smoothing setting interpolates display
 frames. Decisions use acquisition-word groups; animation remains on the separate
 frame clock. There is no white-flash step.
 
-White-to-Color and Rainbow decisions share the production acquisition stream
-with the ordinary walk and are decorative only. Their frames are correlated and
-are not valid 1/8 binomial trials. Schema 2 is raw-bit replay only; it does not
-record every jitter-dependent render/transmission, so exact animation replay is
-not claimed. Optical matches remain measurements to perform.
+White-to-Color and Rainbow decisions share acquisition words with the ordinary
+walk. Their choices and frames are correlated; they are not mode-9 binomial trials.
+Session exports do not store every rendered frame; the separate live display trace
+records render timing and transmission events for offline replay.
 
 ## Fixed-N Color Outcome v1 (mode 9)
 
@@ -85,6 +80,5 @@ and a direction-aware exact tail. This is confirmatory only under the independen
 uniform-word assumptions and an externally registered, verified study plan.
 Any acquisition fault, health contradiction, uncommitted storage finalization,
 synthetic input or incomplete block leaves the score descriptive-only. Palette
-hits are separate from the existing fair-bit outcomes; they cannot be pooled with
-walk frames, LED pixels, or the bit-binomial statistic. A visual color command is
-not a calibrated optical measurement.
+hits are separate from bit-fraction outcomes and are never pooled with walk frames
+or LED pixels.

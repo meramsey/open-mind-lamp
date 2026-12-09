@@ -9,10 +9,8 @@
 - [Validation and physical status](VALIDATION.md)
 - [Apparatus manifest with explicit unknowns](apparatus_manifest.json)
 
-Design **1.0-fit-prototype** is separate from firmware 0.2.1. The imported
-geometry is a prototype, not a mechanically or thermally qualified design.
-Current physical observations and outstanding tests are in
-[VALIDATION.md](VALIDATION.md), not generated CAD output.
+Design **1.0-fit-prototype** is a printable prototype. Current physical status and
+acceptance results are recorded in [VALIDATION.md](VALIDATION.md).
 
 Use the manufacturer's [official 3D model](https://files.waveshare.com/wiki/ESP32-S3-Matrix/esp32-s3-matrix-3d.zip)
 as a compatibility reference for your physical revision. The board is the

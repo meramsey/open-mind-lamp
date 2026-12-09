@@ -630,7 +630,16 @@ def verify_bundle(bundle):
         'build_config_sha256':r['provenance']['build_config_sha256']} for r in trial_reports.values()}
     if len(firmware_identities)>1:
         raise ValueError('completed exports do not share one firmware/source/SDK/dependency/config identity')
+    bundle_synthetic=any(r.get('synthetic_data',False) for r in trial_reports.values())
+    complete_bundle=(len(trial_reports)==2*plan['blocks'] and
+                     all(state=='completed' for state in states.values()))
+    eligibility_reason=('synthetic_fixture_data' if bundle_synthetic else
+        'pilot_plan' if plan['status']=='pilot' else
+        'incomplete_or_failed_attempts' if not complete_bundle else
+        'external_registration_and_acquisition_origin_not_independently_authenticated')
     result={'schema':'open-mind-lamp-study-results-v1','study_id':plan['study_id'],
+        'study_bundle_verified':True,'inferentially_eligible':False,
+        'inferential_eligibility_reason':eligibility_reason,
         'plan_sha256':plan_hash,'allocation_commitment_sha256':commitment,
         'ledger_sha256':ledger_sha,'attempt_accounting':accounting,
         'attempts':attempt_records,
@@ -883,7 +892,6 @@ def main():
                 raise ValueError('ledger start event does not match committed allocation')
             request={'condition':assignment['condition'],'direction':assignment['direction'],
                 'protocol':plan['protocol_id'],'samples':plan['words_per_session'],
-                'client_utc':datetime.now(timezone.utc).isoformat().replace('+00:00','Z'),
                 'study':{'status':'locked_confirmatory' if plan['status']=='confirmatory' else 'locked_pilot',
                     'study_id':plan['study_id'],'plan_sha256':validate_plan(plan),
                     'allocation_id':args.slot,'allocation_sha256':commitment}}
@@ -894,20 +902,34 @@ def main():
             request_dir=bundle/'requests'; request_dir.mkdir(exist_ok=True)
             request_path=request_dir/(args.slot+'.json')
             already=[e for e in events[args.slot] if e['event']=='request_issued']
+            if len(already)>1: raise ValueError('multiple request_issued events exist for this slot; preserve ledger and investigate')
+            request['client_utc']=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
             if request_path.exists():
+                if request_path.is_symlink(): raise ValueError('refusing symlinked API request; preserve it and investigate')
                 saved=load_json(request_path)
                 if saved.keys()!=request.keys(): raise ValueError('existing request file has unsupported fields; preserve it and investigate')
-                for key in request:
+                for key in request.keys()-{'client_utc'}:
                     if saved.get(key)!=request[key]: raise ValueError('existing request file conflicts with allocation; preserved without overwrite')
+                timestamp=saved.get('client_utc')
+                if not isinstance(timestamp,str) or not timestamp.endswith('Z'):
+                    raise ValueError('existing request timestamp is malformed; preserve it and investigate')
+                try: parsed_timestamp=datetime.fromisoformat(timestamp[:-1]+'+00:00')
+                except ValueError as error: raise ValueError('existing request timestamp is malformed; preserve it and investigate') from error
+                if parsed_timestamp.utcoffset()!=timezone.utc.utcoffset(parsed_timestamp):
+                    raise ValueError('existing request timestamp is not UTC; preserve it and investigate')
                 request=saved
+            elif already:
+                raise ValueError('ledger records an issued request but its exact file is missing; do not regenerate it')
             else:
+                request['client_utc']=datetime.now(timezone.utc).isoformat().replace('+00:00','Z')
                 with request_path.open('x',encoding='utf-8') as handle:
                     json.dump(request,handle,indent=2,allow_nan=False); handle.write('\n'); handle.flush()
                     import os
                     os.fsync(handle.fileno())
             request_hash=file_sha256(request_path)
             if already:
-                if already[-1]['details'].get('request_sha256')!=request_hash:
+                if (already[-1]['details'].get('request_file')!=request_path.relative_to(bundle).as_posix() or
+                        already[-1]['details'].get('request_sha256')!=request_hash):
                     raise ValueError('ledger request hash does not match the preserved request file')
                 print(json.dumps({'request_file':str(request_path),'already_issued':True},indent=2))
             else:

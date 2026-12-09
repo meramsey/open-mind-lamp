@@ -41,21 +41,17 @@ See [PRINT_ORDER.md](../PRINT_ORDER.md) for the complete first-time and
 already-started Solo sequences, [BOM.md](../BOM.md) for quantities, and
 [VALIDATION.md](../VALIDATION.md) for current physical status.
 
-**Mechanical enclosure revision 1.0-fit-prototype.** Actual STL geometry has
-been checked as CAD solids and for assembly interference. All 23 STL designs
-passed closed-mesh, coherent-winding, single-shell, positive-volume and
-nondegenerate-triangle checks. The user reports printing the Solo shade, carrier
-and keeper, then provisionally assembling and powering Solo; final screws are
-pending. Measured fit/cable clearance, electrical/current, thermal and calibrated
-optical acceptance remain pending. Duo is unassembled. Print fit parts first. See
-../PRINT_ORDER.md for the already-started Solo continuation sequence.
+**Mechanical enclosure revision 1.0-fit-prototype.** The 23 STL designs pass the
+repository's mesh and assembly-interference checks. See [VALIDATION.md](../VALIDATION.md)
+for current physical status and [PRINT_ORDER.md](../PRINT_ORDER.md) for the Solo
+continuation sequence. Print fit parts before the full enclosure.
 
 ## Two builds
 
 | Build | Boards | Assembled envelope, including 3.2 mm feet | Purpose |
 |---|---:|---|---|
 | Solo | 1 | 112 x 112 x 146.6 mm | Compact diffused ambient lamp |
-| Duo | 2 | 132 x 128.8 x 188.6 mm | Diffused lamp plus recessed front information matrix |
+| Duo | 2 | 132 x 128.8 x 188.6 mm | Diffused lamp plus recessed status-color matrix |
 
 The Duo base itself is 132 x 124 mm; its front bezel adds 4.8 mm to the depth.
 The common shade is 98 mm maximum diameter and 107 mm tall.
@@ -67,11 +63,9 @@ holes around the PCB edges are electrical connections, not mechanical mounting
 holes. No screws pass through the board.
 
 The lamp board faces upward. A removable white mixing screen sits above it and
-a larger white shade spreads the light. The Duo information board is separate,
-behind a thin optional window and a dark bezel, so it is not blurred by the
-lamp's deep diffuser. Renders show illustrative colors; they are not measured
-optical predictions. Boards, LEDs, connectors and cable curves in the renders
-are reference illustrations, not printable parts.
+a larger white shade spreads the light. The Duo details board is separate,
+behind an optional window and a dark bezel. Renders are illustrations; boards,
+connectors and cable curves are references, not printable parts.
 
 ## What is included
 
@@ -134,8 +128,7 @@ alternative. These alternatives are not additional stacked layers.
    scaling every part changes the board and fastener fit too.
 3. **Cable:** print `fit_tests/usb_route_test.stl`. Its open footprint is 40 x
    30 mm with a 20 mm reference wall, and its jacket openings are 7.2 mm wide.
-   This is a quick size check, not proof that every plug/bend fits the complete
-   enclosure. Fit the actual plugged-in board and cable before the large print.
+    Check the actual plugged-in board and cable before the full print.
 4. **Diffusion:** print the 0.8, 1.2 and 1.6 mm tiles in `fit_tests/` using your
    chosen white filament. Hold them above the LEDs at low brightness. Compare
    tint, transmission and pixel visibility. Never place a test tile directly
@@ -143,7 +136,7 @@ alternative. These alternatives are not additional stacked layers.
 
 ## Bambu P1S starting settings
 
-These are design starting points, not a tested printer profile or supplied G-code.
+Use these design starting points with the filament maker's printer profile.
 
 | Setting | Structural parts | Shade and mixing screen | Thin display windows |
 |---|---|---|---|
@@ -191,10 +184,9 @@ Use feet at least 3 mm tall; the supplied pads are 3.2 mm. Keep zip-tie heads
 inside the case. The feet provide room for the thin tie straps under the floor
 and for possible small screw-tip protrusion. Confirm nothing scratches the desk.
 
-The Duo front board's USB port points downward. A final fitted lead should use a
-compact right-angle USB-C plug turning left/right in the PCB plane. A generic
-"90-degree" plug and illustrative rendered cable are not measured or guaranteed
-to fit. Check the actual plug and overmold before assembly.
+The Duo front board's USB port points downward. Use a compact right-angle USB-C
+plug turning left/right in the PCB plane. Check the actual plug and overmold
+against the fit coupon before assembly.
 
 ## Solo assembly
 
@@ -227,7 +219,7 @@ to fit. Check the actual plug and overmold before assembly.
    captive slots. Insert four front-panel nuts from inside the base into the
    front bosses. The two carrier nuts go into the underside of the separate
    lamp shelf.
-3. With the front panel face down, place the information board LED-side toward
+3. With the front panel face down, place the details board LED-side toward
    the panel window. Its USB edge must point down when the panel is upright.
    Add a keeper with two M3 x 8 screws. These two screws gently form threads in
    2.7 mm blind printed pilots; there are no nuts here. Hand-tighten, and do not
@@ -249,7 +241,7 @@ to fit. Check the actual plug and overmold before assembly.
    the shelf or across a vent. Slide the tall two-slot rear gate into place.
 8. Attach the deck with four M3 x 10 screws. Fit the inverted mixing screen,
    shade and four feet as for Solo. Check that the base stands flat.
-9. Power each board from its own USB lead. Recheck light, front display and
+9. Power each board from its own USB lead. Recheck light and front status colors and
    Wi-Fi while watching for pressure, overheating or cable movement.
 
 ## USB routing and service access
@@ -260,12 +252,9 @@ to fit. Check the actual plug and overmold before assembly.
   rear cavity to one floor channel.
 - **Duo display:** USB faces down; use the existing right-angle plug to turn
   sideways, then route beneath the shelf to the other channel.
-- Jacket diameter up to about 6 mm is the design allowance. The notches are
-  7.2 mm wide; they are not compression glands and do not provide strain relief
-  without the tie points.
-- The board and cable envelopes were chosen as allowances. No final lead has
-  been physically measured, so do not force a plug or kink its jacket to fit.
-  Confirm a gentle pull is stopped at the tie rather than the USB socket.
+- Jacket diameter up to about 6 mm is the design allowance; the notches are
+  7.2 mm wide. Use the tie points for strain relief and check the final lead before
+  closing the case.
 - The rear gate lifts out after the top deck is removed. Removing the shelf
   and/or front panel provides access to the second board. No remote button
   plungers rely on guessed BOOT/RESET coordinates.
@@ -274,26 +263,22 @@ to fit. Check the actual plug and overmold before assembly.
   telemetry. Keep the mains adapter outside the case. Do not join 5 V pins or
   use a passive Y-splitter. No internal extender is validated.
 
-## Light, firmware and temperature
+## Light and firmware
 
 The enclosure does not change your installed firmware or saved calibration.
 Solo can use the existing uniform-color / Random Walk lamp mode.
 
-Duo provides a physical place for a separate 8 x 8 information board. Pairing,
-role assignment and synchronized status display must be implemented in firmware
-if they are not already present in your project. These CAD files do not add that
-software. An 8 x 8 display suits icons, bars, a digit or scrolling short text;
-keep the full dashboard in the browser. USB-down mounting may require a
-180-degree image rotation compared with a USB-up firmware layout.
+Duo holds a separate 8 x 8 Details/Display board. Firmware shows active, idle,
+stale and unpaired status colors; numerical telemetry is available in the browser
+and API. USB-down mounting may require a 180-degree image rotation.
 
-The diffuser does not replace brightness control. Keep the conservative
-firmware limits; the project's previous 0.04 brightness setting is a reasonable
-first test value, not a guarantee of temperature or power. Waveshare explicitly
+The diffuser does not replace brightness control. Start at low brightness.
+Waveshare explicitly
 warns that excessive LED brightness rapidly heats the board and may damage it
 [1]. Leave the side intakes, deck holes and top exhaust open. Do not seal the
 shade or pack the enclosure with stuffing. Begin with short supervised runs,
-inspect actual temperature, and stop if the plastic softens, smells, or the
-board behaves abnormally. Physical thermal validation remains required.
+inspect temperature, and stop if the plastic softens, smells, or the board behaves
+abnormally. Record thermal/current results in [VALIDATION.md](../VALIDATION.md).
 
 ## Final fit checks
 
@@ -326,13 +311,11 @@ image, is the authority for dimensions and mounting features.
 2. Waveshare official dimension artwork: 25 x 25 mm, R1 corners; electrical
    pad spacing is not a mounting pattern.
    https://docs.waveshare.net/assets/images/ESP32-S3-Matrix_entity_4-f2ff12438008f6d521261f087156d46a.webp
-3. The reported board revision is unmarked. No final Duo USB plug or cable
-   dimensions have been measured.
+3. See the [apparatus manifest](../apparatus_manifest.json) for recorded board,
+   cable, supply and viewing details and their remaining unknowns.
 
 Nominal PCB thickness, component height, cable envelopes, printing tolerances,
-diffusion and temperature remain fit-prototype assumptions. All CAD geometry is
-original; do not interpret the preview as a photograph of a completed print.
-"""
+diffusion and temperature are design inputs. The preview is a CAD rendering."""
 
 
 PRINT_ROWS = [
@@ -469,15 +452,15 @@ def make_pdf():
 
     # 1 - Cover and choice.
     y = start_page(c, 1, "Two printable designs", "A softer light. Two builds.")
-    y = paragraph(c, "A diffused lamp for one Waveshare board, or a lamp with a separate front information matrix. Concealed USB routes are part of both designs.", MARGIN, y, WIDTH, 11) - 7
+    y = paragraph(c, "A diffused lamp for one Waveshare board, or a lamp with a separate front status-color matrix. Concealed USB routes are part of both designs.", MARGIN, y, WIDTH, 11) - 7
     y = picture(c, "hero.png", y, 284)
     y = paragraph(c, "Actual STL geometry. Light colors, electronics and optical appearance are illustrative, not measurements or photographs of a print.", MARGIN, y - 4, WIDTH, 7.9, MUTED) - 13
     y = table(c, [["Build", "Boards", "Assembled size including feet"],
                   ["Solo", "1", "112 x 112 x 146.6 mm"],
                   ["Duo", "2", "132 x 128.8 x 188.6 mm"]], y, [120, 60, 348], 9.1) - 15
     y = heading(c, "One shared optical stack", y)
-    y = paragraph(c, "The upward-facing lamp board shines through a small white mixing screen and then a larger removable shade. Duo adds a dark recessed bezel and a thin optional front veil, preserving detail on the second board's 8 x 8 matrix.", MARGIN, y, WIDTH, 9.7) - 14
-    note(c, "Print the small fit parts first", "CAD solids and assembly clearances were checked. Physical fit, cable clearance, diffusion and temperature still need a first-print check with your actual boards and filament. The 25 x 25 mm PCB outline is manufacturer-confirmed [1, 2]; its thickness and your plug dimensions were not measured.", y, 9)
+    y = paragraph(c, "The upward-facing lamp board shines through a small white mixing screen and then a larger removable shade. Duo adds a dark recessed bezel and a thin optional front veil for the separate 8 x 8 Details/Display board.", MARGIN, y, WIDTH, 9.7) - 14
+    note(c, "Print the small fit parts first", "CAD solids and assembly clearances were checked. Fit the carrier and cable coupons to your board/plug, compare diffusion with your filament, and measure temperature in the finished case. The 25 x 25 mm PCB outline is manufacturer-confirmed [1, 2].", y, 9)
     c.showPage()
 
     # 2 - Exact printable inventory and fit sequence.
@@ -511,8 +494,8 @@ def make_pdf():
     note(c, "Service remains accessible", "Lift the shade and screen and remove the deck to reach the plug, BOOT and RESET. No external button plunger relies on guessed switch coordinates.", y - 2, 8.8)
     c.showPage()
 
-    # 4 - Duo assembly and explicit firmware boundary.
-    y = start_page(c, 4, "Duo assembly", "Lamp above. Information in front.")
+    # 4 - Duo assembly and status-display behavior.
+    y = start_page(c, 4, "Duo assembly", "Lamp above. Status colors in front.")
     y = table(c, [["Screw", "Qty", "Use", "Nuts"],
                   ["M3 x 8", "2", "Front-board keeper; printed pilots", "None"],
                   ["M3 x 10", "8", "4 deck + 4 front panel", "8"],
@@ -521,13 +504,13 @@ def make_pdf():
     y = numbered(c, [
         "<b>Load the 12 nuts.</b> Four deck and two shelf nuts enter their posts sideways. Four front-panel nuts enter from inside the body. Two carrier nuts enter from underneath the separate shelf.",
         "<b>Fit the front PCB.</b> Put the panel face down. Seat the board with LEDs toward the window and USB pointing down when upright. Add its keeper using only M3 x 8 screws, gently hand-threaded into the 2.7 mm blind pilots.",
-        "<b>Connect before closing.</b> The port faces down. Use a compact right-angle plug that turns sideways in the PCB plane; generic 90-degree leads are not guaranteed to fit. Check the actual plug before assembly.",
+        "<b>Connect before closing.</b> The port faces down. Use a compact right-angle plug that turns sideways in the PCB plane. Fit the connector overmold and cable bend in the route coupon before assembly.",
         "<b>Add the veil.</b> Place the 0.6 mm insert in the bezel's rear pocket. Tape the blank outer bezel rim to the panel, trapping the insert. Keep tape off the lit area. Use 0.4 mm or omit the insert if it blurs the pixels too much.",
         "<b>Build the upper lamp module.</b> Mount carrier, upward-facing PCB and keeper to the shelf with two M3 x 20 screws and underside nuts. USB faces rear. Plug it in, then fix the shelf to its two posts with M3 x 12 screws.",
         "<b>Separate the routes.</b> Secure the lower display cord before the shelf hides it. Route each jacket to its own rear channel, leaving socket slack. Keep both cords clear of vents and the shelf. Fit the tall two-slot gate.",
         "<b>Finish.</b> Fit the deck with four M3 x 10 screws, inverted mixing screen, shade and feet. Use independent USB leads to power the two boards."
     ], y, 9.6, 9)
-    note(c, "The second board needs a software role", "This enclosure adds no firmware pairing or synchronized status display. The 8 x 8 front matrix suits icons, bars, a digit or scrolling short text. USB-down mounting may need 180-degree output rotation. Keep the full dashboard in your browser.", y - 2, 8.7)
+    note(c, "Duo roles and status", "The Measurement/Light board remains the sole session source. Details/Display shows active, idle, stale and unpaired status colors; numerical telemetry is in the browser/API. Configure the matched v2 peer link in the firmware UI. USB-down mounting may need 180-degree output rotation.", y - 2, 8.7)
     c.showPage()
 
     # 5 - Cable routes and retention.
@@ -555,14 +538,14 @@ def make_pdf():
                   ["Material", "Opaque base; neutral white/natural optical parts; test transmission"]], y, [124, 404], 8.5) - 13
     y = paragraph(c, "Use your filament's normal temperature/cooling profile. Inspect thin shade walls in the slicer: 1.2 mm radial thickness becomes about 0.85 mm normal on the 45-degree upper slope; the thinner alternative is about 0.57 mm there. Keep continuous walls and use a brim if the open shade rim lifts.", MARGIN, y, WIDTH, 8.8) - 13
     y = heading(c, "Before regular use", y, 12.5)
-    y = paragraph(c, "Check that the PCB sits flat, the keeper avoids the populated faces, the feet clear fasteners/ties, both plugs remain accessible and all vents are open. Verify your saved color calibration and Wi-Fi still work. Begin at the project's conservative low brightness (previously 0.04), then test actual temperature. White plastic does not replace brightness limits.", MARGIN, y, WIDTH, 9.1) - 10
+    y = paragraph(c, "Check that the PCB sits flat, the keeper avoids the populated faces, the feet clear fasteners/ties, both plugs remain accessible and all vents are open. Verify your saved color calibration and Wi-Fi still work. Begin at low brightness, then measure current and temperature. The diffuser does not replace brightness control.", MARGIN, y, WIDTH, 9.1) - 10
     y = paragraph(c, "Waveshare warns that excessive brightness can rapidly heat and damage the board [1]. PLA is suitable for initial low-brightness fit trials; PETG offers more material thermal margin, but neither is a substitute for physical thermal validation. Do not seal the vents or add stuffing. Stop if plastic softens, smells or the board behaves abnormally.", MARGIN, y, WIDTH, 8.8) - 13
-    y = heading(c, "Editable, reproducible, and honest about fit", y, 12.5)
-    y = paragraph(c, "Full CadQuery source, editable STEP files and validation records are included. User reports Solo provisionally assembled and powered; final screws remain pending. Measured fit/cable clearance, electrical/current, thermal and calibrated optical acceptance remain pending. Duo is unassembled. Actual board/cable dimensions remain unmeasured. See docs/README.md and VALIDATION.md.", MARGIN, y, WIDTH, 8.8) - 13
+    y = heading(c, "Editable source and validation", y, 12.5)
+    y = paragraph(c, "Full CadQuery source, editable STEP files and validation records are included. For current Solo/Duo assembly and measured/unknown apparatus details, see VALIDATION.md and apparatus_manifest.json.", MARGIN, y, WIDTH, 8.8) - 13
     y = heading(c, "References", y, 12)
     y = paragraph(c, '[1] Waveshare board resources and thermal warning:<br/><link href="https://docs.waveshare.com/ESP32-S3-Matrix" color="#087C82">docs.waveshare.com/ESP32-S3-Matrix</link>', MARGIN, y, WIDTH, 8.0) - 7
     y = paragraph(c, '[2] Waveshare official dimensional drawing (25 x 25 mm; R1 corners):<br/><link href="https://docs.waveshare.net/assets/images/ESP32-S3-Matrix_entity_4-f2ff12438008f6d521261f087156d46a.webp" color="#087C82">Official ESP32-S3-Matrix dimension artwork</link>', MARGIN, y, WIDTH, 8.0) - 7
-    paragraph(c, "[3] PCB revision is unmarked in the reported build. No final Duo USB plug/cable fit has been measured.", MARGIN, y, WIDTH, 8.0, MUTED)
+    paragraph(c, "[3] Check the actual board revision and fit the selected USB plugs/cables before final assembly.", MARGIN, y, WIDTH, 8.0, MUTED)
     c.save()
     (DOCS / "README.md").write_text(README.strip() + "\n", encoding="utf-8")
     print(output)

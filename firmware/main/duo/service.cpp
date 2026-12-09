@@ -27,7 +27,7 @@ std::atomic<int> send_completion{0};
 std::atomic<uint8_t> callback_role{0};
 std::atomic<uint64_t> total_gaps{0},discarded_packets{0};
 uint64_t last_sent_sequence=0;
-uint64_t last_send_us=0; bool pending_send=false; DuoMessage pending_message{};
+uint64_t last_send_us=0,last_send_ack_us=0; bool pending_send=false; DuoMessage pending_message{};
 bool parse_hex(const cJSON* value,uint8_t* out,size_t bytes) {
     if (!cJSON_IsString(value) || std::strlen(value->valuestring)!=bytes*2) return false;
     for(size_t i=0;i<bytes;++i) {
@@ -80,6 +80,10 @@ void receive_callback(const esp_now_recv_info_t* info,const uint8_t* data,int le
 void send_callback(const esp_now_send_info_t*,esp_now_send_status_t status) {
     send_completion.store(status==ESP_NOW_SEND_SUCCESS?1:-1);
 }
+void reset_pending_send() {
+    pending_send=false; last_send_us=last_send_ack_us=0; send_failure=false; was_active=false;
+    send_completion.store(0);
+}
 bool load_config(Config& out) {
     char text[256]{}; if(!read_secret("duo_v1",text,sizeof(text))) return false;
     cJSON* root=cJSON_Parse(text);
@@ -111,11 +115,11 @@ void duo_init() {
     receive_queue=xQueueCreate(queue_capacity,sizeof(Received));
     if(!receive_queue) return;
     if(!load_config(config)) config=Config{};
-    local_boot=esp_random(); local_session=esp_random();
+    local_boot=esp_random(); local_session=0;
     uint8_t mac[6]{}; esp_read_mac(mac,ESP_MAC_WIFI_STA);
     std::memcpy(config.local_mac,mac,6); std::memcpy(config.local_identity,mac,6);
     config.local_identity[6]='O'; config.local_identity[7]='M';
-    sequence.begin(local_boot,local_session);
+    sequence.begin(local_boot);
     if(esp_now_init()!=ESP_OK) return;
     initialized=true;
     ESP_ERROR_CHECK(esp_now_register_recv_cb(receive_callback));
@@ -158,6 +162,7 @@ bool duo_configure(DuoRole role,const uint8_t peer_mac[6],const uint8_t key[16])
     if(config.role && esp_now_is_peer_exist(config.peer)) esp_now_del_peer(config.peer);
     config=next; receiver.pair(config.peer,config.peer_identity);
     callback_role.store(config.role);
+    reset_pending_send();
     mbedtls_platform_zeroize(next.key,sizeof(next.key));
     mbedtls_platform_zeroize(key_text,sizeof(key_text));
     if(!install_peer()) { duo_unpair(); return false; }
@@ -167,7 +172,7 @@ bool duo_unpair() {
     if(!initialized) return false;
     if(config.role && esp_now_is_peer_exist(config.peer)) esp_now_del_peer(config.peer);
     receiver.unpair(); mbedtls_platform_zeroize(config.key,sizeof(config.key)); config.role=0;
-    callback_role.store(0);
+    callback_role.store(0); reset_pending_send();
     return write_secret("duo_v1","{}");
 }
 
@@ -176,7 +181,7 @@ void duo_tick(uint64_t now_us,uint32_t sample_count,uint32_t outcome_value,
     if(!initialized || config.role!=static_cast<uint8_t>(DuoRole::MeasurementLight)) return;
     const int completion=send_completion.exchange(0);
     if(pending_send && completion==1) {
-        pending_send=false; send_failure=false;
+        pending_send=false; send_failure=false; last_send_ack_us=now_us;
         if(now_us-last_send_us<1000000) return;
     }
     else if(pending_send && completion<0) send_failure=true;
@@ -184,7 +189,8 @@ void duo_tick(uint64_t now_us,uint32_t sample_count,uint32_t outcome_value,
     if(!pending_send && now_us-last_send_us<1000000) return;
     if(!pending_send) {
         if(session_active && (!was_active || session_id!=local_session)) {
-            local_session=session_id; sequence.begin(local_boot,local_session);
+            if(!sequence.begin_session(session_id)) { send_failure=true; return; }
+            local_session=session_id;
         }
         was_active=session_active;
         pending_message=sequence.make(session_active?DuoKind::Session:DuoKind::Heartbeat,
@@ -225,10 +231,13 @@ cJSON* duo_status(uint64_t now_us) {
     cJSON_AddStringToObject(result,"device_mac",own_mac);
     cJSON_AddStringToObject(result,"peer_mac",config.role?peer_mac:"");
     cJSON_AddBoolToObject(result,"paired",config.role!=0 && initialized);
-    cJSON_AddBoolToObject(result,"fresh",receiver.fresh(now_us));
-    cJSON_AddBoolToObject(result,"stale",config.role==2 && !receiver.fresh(now_us));
+    const bool fresh=config.role==static_cast<uint8_t>(DuoRole::MeasurementLight)
+        ? (last_send_ack_us && now_us>=last_send_ack_us && now_us-last_send_ack_us<=3000000 && !send_failure)
+        : receiver.fresh(now_us);
+    cJSON_AddBoolToObject(result,"fresh",fresh);
+    cJSON_AddBoolToObject(result,"stale",config.role!=0 && !fresh);
     cJSON_AddBoolToObject(result,"sequence_gap",last_sequence_gap);
-    cJSON_AddNumberToObject(result,"protocol_version",1);
+    cJSON_AddNumberToObject(result,"protocol_version",2);
     char sequence_received[21],sequence_sent[21],session_id[17];
     std::snprintf(sequence_received,sizeof(sequence_received),"%" PRIu64,receiver.last_sequence());
     std::snprintf(sequence_sent,sizeof(sequence_sent),"%" PRIu64,last_sent_sequence);
@@ -236,6 +245,7 @@ cJSON* duo_status(uint64_t now_us) {
     cJSON_AddStringToObject(result,"sequence_received",sequence_received);
     cJSON_AddStringToObject(result,"sequence_sent",sequence_sent);
     cJSON_AddNumberToObject(result,"boot_id",receiver.boot_id());
+    cJSON_AddNumberToObject(result,"session_epoch",receiver.session_epoch());
     cJSON_AddStringToObject(result,"session_id",session_id);
     cJSON_AddNumberToObject(result,"remote_sample_count",receiver.sample_count());
     cJSON_AddNumberToObject(result,"remote_health_ones",receiver.outcome_value());

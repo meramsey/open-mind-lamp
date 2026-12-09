@@ -300,7 +300,7 @@ def main():
         print(f"Rendered {view}: {OUTPUT / (view + '.png')}", flush=True)
     (OUTPUT / "render_notes.txt").write_text(
         "Geometry: actual supplied printable STL meshes, using manifest assembly transforms.\n"
-        "Hero: illustrative opal appearance and light, not a measured optical prediction.\n"
+        "Hero: neutral-white CAD rendering for illustration.\n"
         "Routing: transparent housing for explanation; actual base prints opaque.\n"
         "Layout: Solo on the left; Duo on the right in every view.\n"
         "Cable legend: red = lamp board, blue = details-display board.\n"

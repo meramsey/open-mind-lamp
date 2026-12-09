@@ -14,8 +14,6 @@ external server, or sensor is needed for the default lamp.
 The repository includes the imported [Solo/Duo fit-prototype enclosure](enclosures/README.md),
 its [print order](enclosures/PRINT_ORDER.md), [BOM](enclosures/BOM.md),
 [assembly guide](enclosures/docs/README.md), and [validation/status record](enclosures/VALIDATION.md).
-Design 1.0-fit-prototype is not a mechanically or thermally qualified release.
-The user reports printing the Solo shade, lamp carrier and keeper; full assembly,
-electrical, thermal and optical acceptance remain pending. Duo has not been
-assembled. Confirm actual PCB revision and fit against the physical board. Keep
-vents and BOOT/RESET/USB access clear; do not bury a powered board in resin or foam.
+See the enclosure validation record for current print and test status. Confirm
+actual PCB revision and fit before printing. Keep vents and BOOT/RESET/USB access
+clear; do not bury a powered board in resin or foam.

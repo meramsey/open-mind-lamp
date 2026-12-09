@@ -1,12 +1,10 @@
 # Locked study planning and offline verification
 
-The recorder's ordinary workflow is exploratory. The host CLI can prepare a
-versioned paired-block allocation and hash-chained ledger; the browser accepts a
-single CLI-generated allocation request and the schema-2 record carries its plan
-and allocation digests. The browser **does not validate a public registration**,
-and the device's source/provenance strings are not authenticated. Public
-preregistration still requires an independent registration service and a trusted
-timestamp. Do not call a study confirmatory based only on a local hash.
+Ordinary sessions are exploratory. For a locked study, the host CLI creates the
+plan, paired allocation and append-only ledger; the browser accepts only an
+assigned request, which the session record binds to the plan and allocation.
+External preregistration and source authentication are separate: local hashes
+verify file contents relative to a trusted copy, not acquisition origin or time.
 
 ## Plan requirements
 
@@ -18,8 +16,7 @@ method, fixed stopping and missing/fault/exclusion/replacement/deviation policie
 a user-specified minimum effect, a calculated power target, analysis environment,
 and pilot/confirmatory status. The implemented design randomizes one control and
 one intention session within each pair; both use the same preallocated high/low
-direction. Direction is balanced across blocks. This is one deliberately narrow
-design, not a claim that every study design is interchangeable.
+direction, balanced across blocks.
 
 The locked-plan CLI supports two distinct outcomes: direction-adjusted bit
 fraction, or fixed-N eight-way color hit fraction. Color plans lock the target,
@@ -27,8 +24,8 @@ palette/mapping, number of choices per session, per-choice word budget and
 sidedness. The ledger and saved export bind each color session to its randomized
 condition; study analysis compares per-session hit fractions within assigned
 pairs, while the analyzer separately reports each session's p0=1/8 score. The
-two outcome types cannot be mixed in one plan. Duo status telemetry is separate
-from both endpoints and is informational only; it cannot supply study samples.
+two outcome types cannot be mixed in one plan. Duo status is informational and is
+not part of either study endpoint.
 Schema 2 still requires the bit `direction` field for every session; color plans
 preassign `high` uniformly as a compatibility value, and the color analysis never
 uses it as an outcome, target or selection rule.
@@ -42,23 +39,21 @@ null/injected-effect rates and Monte Carlo errors are archived in `power_plan.js
 The current design is capped at 12 paired blocks, where all sign flips are exactly
 enumerated. Color-study minimum effects are risk differences from p0=1/8. The model
 assumes independent fair SDK words, the declared injection model and the supplied
-failure rates; it is not evidence that an effect is established or physical data
-follow that model. The tool never supplies an effect size or failure rate for the
-investigator. A design whose exact randomization test cannot attain alpha is
-rejected before collection, regardless of a normal approximation.
+failure rates. This is model-based planning, not observed power. Investigators
+choose the effect and failure rates. A design whose exact randomization test cannot
+attain alpha is rejected before collection, regardless of a normal approximation.
 
 ## Create the bundle before collection
 
 Create a plan JSON using the exact field schema enforced by the CLI. The plan's
 apparatus settings and `apparatus_manifest.json` hash must describe the actual
 apparatus; keep unknown PCB, cable, viewing, supply or optical details explicitly
-unknown. Then run:
+unknown.
 
 `examples/study/study-plan.synthetic.json` and
-`examples/study/apparatus.synthetic.json` are complete **synthetic software
-examples only**. Their arbitrary 0.03 minimum-effect value is not established or
-recommended; replace every synthetic field and supply an investigator-chosen
-minimum effect before any real study. The example cannot be used with real exports.
+`examples/study/apparatus.synthetic.json` are software fixtures. Replace every
+synthetic field, choose a meaningful minimum effect and register the protocol
+before a real study. Then run:
 
 ```sh
 python3 analysis/src/study.py validate study-plan.json
@@ -80,7 +75,7 @@ copy, not external timestamps.
 
 The request file contains only the next assigned condition/direction, locked
 study references and (for color plans) the predeclared color target/budget. Mark
-the slot started, then generate its request once:
+the slot started, then create or retrieve its request:
 
 ```sh
 python3 analysis/src/study.py record /safe/private/study-2026-01 \
@@ -91,9 +86,10 @@ python3 analysis/src/study.py api-request /safe/private/study-2026-01 \
 
 Load the resulting `requests/B0001-S1.json` file in the browser's locked
 allocation request input and start recording. A refresh does not issue an RNG
-read or create another observation. The browser does not expose treatment
-blinding; participants who see their instructions are not double-blinded. Export
-the saved trial from the lamp and verify the copy before ledger completion:
+read or create another observation. Re-running `api-request` verifies and returns
+the same saved request and timestamp without appending a second issuance event.
+The workflow does not hide assigned conditions from the operator or participant.
+Export the saved trial from the lamp and verify the copy before ledger completion:
 
 ```sh
 python3 analysis/src/study.py record /safe/private/study-2026-01 \
@@ -124,8 +120,8 @@ python3 /safe/private/study-2026-01/analysis/study.py verify-bundle \
 For a first-party verification archive, copy the expected result to
 `results.json` inside the bundle only after successful verification. The verifier
 then checks that expected output against a fresh recomputation within `1e-12`.
-Analysis requires no lamp, network, private token, or chat context. The exact
-randomization test flips treatment assignment within each paired block. Bit-study
+Analysis runs offline from the archived bundle. The exact randomization test flips
+treatment assignment within each paired block. Bit-study
 effect sizes use `direction * (ones/bits - 0.5)` (high `+1`, low `-1`); color-study
 effect sizes use each session's `hits/M - 1/8`. Both compare paired
 intention-minus-control differences and never pool the two outcome types. The
@@ -135,9 +131,9 @@ its method/version is recorded and it is supplementary/approximate at large df.
 With fewer than two complete blocks it is reported as not estimable. The paired
 randomization inference is the design-based test.
 
-Any incomplete/faulted/excluded/missing slot makes the current all-complete
-confirmatory analysis unavailable rather than silently dropping or replacing
-it. Ordinary schema-1 and schema-2 exports remain descriptive/exploratory unless
-their plan/allocation bundle verifies. Reproduction of this software bundle is
-not replication of a physical effect; null and failed records remain part of the
-report.
+Any incomplete/faulted/excluded/missing slot makes the current all-complete analysis
+unavailable rather than silently dropping or replacing it. Bundle verification
+checks plan, allocation, ledger and export consistency, then reports structural
+verification separately from inferential eligibility. The tool does not
+authenticate external registration or acquisition origin; synthetic data and pilot
+plans remain ineligible. Null and failed records remain in the report.

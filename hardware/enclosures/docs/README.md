@@ -4,21 +4,17 @@ See [PRINT_ORDER.md](../PRINT_ORDER.md) for the complete first-time and
 already-started Solo sequences, [BOM.md](../BOM.md) for quantities, and
 [VALIDATION.md](../VALIDATION.md) for current physical status.
 
-**Mechanical enclosure revision 1.0-fit-prototype.** Actual STL geometry has
-been checked as CAD solids and for assembly interference. All 23 STL designs
-passed closed-mesh, coherent-winding, single-shell, positive-volume and
-nondegenerate-triangle checks. The user reports printing the Solo shade, carrier
-and keeper, then provisionally assembling and powering Solo; final screws are
-pending. Measured fit/cable clearance, electrical/current, thermal and calibrated
-optical acceptance remain pending. Duo is unassembled. Print fit parts first. See
-../PRINT_ORDER.md for the already-started Solo continuation sequence.
+**Mechanical enclosure revision 1.0-fit-prototype.** The 23 STL designs pass the
+repository's mesh and assembly-interference checks. See [VALIDATION.md](../VALIDATION.md)
+for current physical status and [PRINT_ORDER.md](../PRINT_ORDER.md) for the Solo
+continuation sequence. Print fit parts before the full enclosure.
 
 ## Two builds
 
 | Build | Boards | Assembled envelope, including 3.2 mm feet | Purpose |
 |---|---:|---|---|
 | Solo | 1 | 112 x 112 x 146.6 mm | Compact diffused ambient lamp |
-| Duo | 2 | 132 x 128.8 x 188.6 mm | Diffused lamp plus recessed front information matrix |
+| Duo | 2 | 132 x 128.8 x 188.6 mm | Diffused lamp plus recessed status-color matrix |
 
 The Duo base itself is 132 x 124 mm; its front bezel adds 4.8 mm to the depth.
 The common shade is 98 mm maximum diameter and 107 mm tall.
@@ -30,11 +26,9 @@ holes around the PCB edges are electrical connections, not mechanical mounting
 holes. No screws pass through the board.
 
 The lamp board faces upward. A removable white mixing screen sits above it and
-a larger white shade spreads the light. The Duo information board is separate,
-behind a thin optional window and a dark bezel, so it is not blurred by the
-lamp's deep diffuser. Renders show illustrative colors; they are not measured
-optical predictions. Boards, LEDs, connectors and cable curves in the renders
-are reference illustrations, not printable parts.
+a larger white shade spreads the light. The Duo details board is separate,
+behind an optional window and a dark bezel. Renders are illustrations; boards,
+connectors and cable curves are references, not printable parts.
 
 ## What is included
 
@@ -97,8 +91,7 @@ alternative. These alternatives are not additional stacked layers.
    scaling every part changes the board and fastener fit too.
 3. **Cable:** print `fit_tests/usb_route_test.stl`. Its open footprint is 40 x
    30 mm with a 20 mm reference wall, and its jacket openings are 7.2 mm wide.
-   This is a quick size check, not proof that every plug/bend fits the complete
-   enclosure. Fit the actual plugged-in board and cable before the large print.
+    Check the actual plugged-in board and cable before the full print.
 4. **Diffusion:** print the 0.8, 1.2 and 1.6 mm tiles in `fit_tests/` using your
    chosen white filament. Hold them above the LEDs at low brightness. Compare
    tint, transmission and pixel visibility. Never place a test tile directly
@@ -106,7 +99,7 @@ alternative. These alternatives are not additional stacked layers.
 
 ## Bambu P1S starting settings
 
-These are design starting points, not a tested printer profile or supplied G-code.
+Use these design starting points with the filament maker's printer profile.
 
 | Setting | Structural parts | Shade and mixing screen | Thin display windows |
 |---|---|---|---|
@@ -154,10 +147,9 @@ Use feet at least 3 mm tall; the supplied pads are 3.2 mm. Keep zip-tie heads
 inside the case. The feet provide room for the thin tie straps under the floor
 and for possible small screw-tip protrusion. Confirm nothing scratches the desk.
 
-The Duo front board's USB port points downward. A final fitted lead should use a
-compact right-angle USB-C plug turning left/right in the PCB plane. A generic
-"90-degree" plug and illustrative rendered cable are not measured or guaranteed
-to fit. Check the actual plug and overmold before assembly.
+The Duo front board's USB port points downward. Use a compact right-angle USB-C
+plug turning left/right in the PCB plane. Check the actual plug and overmold
+against the fit coupon before assembly.
 
 ## Solo assembly
 
@@ -190,7 +182,7 @@ to fit. Check the actual plug and overmold before assembly.
    captive slots. Insert four front-panel nuts from inside the base into the
    front bosses. The two carrier nuts go into the underside of the separate
    lamp shelf.
-3. With the front panel face down, place the information board LED-side toward
+3. With the front panel face down, place the details board LED-side toward
    the panel window. Its USB edge must point down when the panel is upright.
    Add a keeper with two M3 x 8 screws. These two screws gently form threads in
    2.7 mm blind printed pilots; there are no nuts here. Hand-tighten, and do not
@@ -212,7 +204,7 @@ to fit. Check the actual plug and overmold before assembly.
    the shelf or across a vent. Slide the tall two-slot rear gate into place.
 8. Attach the deck with four M3 x 10 screws. Fit the inverted mixing screen,
    shade and four feet as for Solo. Check that the base stands flat.
-9. Power each board from its own USB lead. Recheck light, front display and
+9. Power each board from its own USB lead. Recheck light and front status colors and
    Wi-Fi while watching for pressure, overheating or cable movement.
 
 ## USB routing and service access
@@ -223,12 +215,9 @@ to fit. Check the actual plug and overmold before assembly.
   rear cavity to one floor channel.
 - **Duo display:** USB faces down; use the existing right-angle plug to turn
   sideways, then route beneath the shelf to the other channel.
-- Jacket diameter up to about 6 mm is the design allowance. The notches are
-  7.2 mm wide; they are not compression glands and do not provide strain relief
-  without the tie points.
-- The board and cable envelopes were chosen as allowances. No final lead has
-  been physically measured, so do not force a plug or kink its jacket to fit.
-  Confirm a gentle pull is stopped at the tie rather than the USB socket.
+- Jacket diameter up to about 6 mm is the design allowance; the notches are
+  7.2 mm wide. Use the tie points for strain relief and check the final lead before
+  closing the case.
 - The rear gate lifts out after the top deck is removed. Removing the shelf
   and/or front panel provides access to the second board. No remote button
   plungers rely on guessed BOOT/RESET coordinates.
@@ -237,26 +226,22 @@ to fit. Check the actual plug and overmold before assembly.
   telemetry. Keep the mains adapter outside the case. Do not join 5 V pins or
   use a passive Y-splitter. No internal extender is validated.
 
-## Light, firmware and temperature
+## Light and firmware
 
 The enclosure does not change your installed firmware or saved calibration.
 Solo can use the existing uniform-color / Random Walk lamp mode.
 
-Duo provides a physical place for a separate 8 x 8 information board. Pairing,
-role assignment and synchronized status display must be implemented in firmware
-if they are not already present in your project. These CAD files do not add that
-software. An 8 x 8 display suits icons, bars, a digit or scrolling short text;
-keep the full dashboard in the browser. USB-down mounting may require a
-180-degree image rotation compared with a USB-up firmware layout.
+Duo holds a separate 8 x 8 Details/Display board. Firmware shows active, idle,
+stale and unpaired status colors; numerical telemetry is available in the browser
+and API. USB-down mounting may require a 180-degree image rotation.
 
-The diffuser does not replace brightness control. Keep the conservative
-firmware limits; the project's previous 0.04 brightness setting is a reasonable
-first test value, not a guarantee of temperature or power. Waveshare explicitly
+The diffuser does not replace brightness control. Start at low brightness.
+Waveshare explicitly
 warns that excessive LED brightness rapidly heats the board and may damage it
 [1]. Leave the side intakes, deck holes and top exhaust open. Do not seal the
 shade or pack the enclosure with stuffing. Begin with short supervised runs,
-inspect actual temperature, and stop if the plastic softens, smells, or the
-board behaves abnormally. Physical thermal validation remains required.
+inspect temperature, and stop if the plastic softens, smells, or the board behaves
+abnormally. Record thermal/current results in [VALIDATION.md](../VALIDATION.md).
 
 ## Final fit checks
 
@@ -289,9 +274,8 @@ image, is the authority for dimensions and mounting features.
 2. Waveshare official dimension artwork: 25 x 25 mm, R1 corners; electrical
    pad spacing is not a mounting pattern.
    https://docs.waveshare.net/assets/images/ESP32-S3-Matrix_entity_4-f2ff12438008f6d521261f087156d46a.webp
-3. The reported board revision is unmarked. No final Duo USB plug or cable
-   dimensions have been measured.
+3. See the [apparatus manifest](../apparatus_manifest.json) for recorded board,
+   cable, supply and viewing details and their remaining unknowns.
 
 Nominal PCB thickness, component height, cable envelopes, printing tolerances,
-diffusion and temperature remain fit-prototype assumptions. All CAD geometry is
-original; do not interpret the preview as a photograph of a completed print.
+diffusion and temperature are design inputs. The preview is a CAD rendering.

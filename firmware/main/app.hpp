@@ -5,6 +5,7 @@
 #include "entropy/diagnostics.hpp"
 #include "experiments/session.hpp"
 #include "experiments/provenance.hpp"
+#include "api/app_lock.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <cstdio>
@@ -45,11 +46,9 @@ struct App {
                   walk_reset_count,revision,request_id);
     }
 };
-class Lock {
-    SemaphoreHandle_t mutex_;
+class Lock : public AppLock {
 public:
-    explicit Lock(App& app): mutex_(app.mutex) { xSemaphoreTake(mutex_,portMAX_DELAY); }
-    ~Lock() { xSemaphoreGive(mutex_); }
+    explicit Lock(App& app): AppLock(app.mutex) {}
 };
 void server_start(App&);
 }

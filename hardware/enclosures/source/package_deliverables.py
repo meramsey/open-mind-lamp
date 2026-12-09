@@ -130,7 +130,7 @@ def main(root: Path, output: Path) -> None:
         note = (f"# Open Mind Lamp {variant.title()} print pack — {version}\n\n"
                 "Use mm and 100% scale. Follow PRINT_ORDER.md and the matching BOM column. "
                 "Fit-test parts are optional; alternatives are not cumulative. Four feet are needed "
-                "unless using adhesive feet. Full assembly and electrical/thermal/optical qualification remain pending.\n")
+                "unless using adhesive feet. See VALIDATION.md for physical status and acceptance checks.\n")
         write_package(output / f"Open_Mind_Lamp_{variant.title()}_{version}.zip", root, selected,
                       f"Open_Mind_Lamp_{variant.title()}_{version}", note)
 

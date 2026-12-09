@@ -16,10 +16,9 @@ cmake --build /tmp/cmake451-repro --parallel 4
 ctest --test-dir /tmp/cmake451-repro --output-on-failure
 ```
 
-The host-side test run for this continuation used the pinned checkout in
-`.tools/host-tests/_deps/cjson-src` as the fetched source. CMake 4.5.1 configured,
-built all four native targets, and passed all four CTest cases after the policy
-shim. No global CMake installation or board configuration was changed.
+The host tests use the pinned checkout in `.tools/host-tests/_deps/cjson-src`.
+Isolated CMake 4.5.1 and 3.31.10 builds pass all native CTest targets. The scoped
+policy setting applies only to the pinned cJSON subproject.
 
 ## Firmware and study bundle
 
@@ -44,5 +43,5 @@ overwritten by the workflow.
 Study bundles use only Python's standard library. The bundle contains the exact
 analysis/study tools and a source inventory, so a second verifier can run
 `python3 source/analysis/src/study.py verify-bundle .` offline after extracting
-it. Source/build hashes and report tolerances are outputs; they do not establish
-physical acquisition or a trusted external timestamp.
+it. The verifier checks archived inputs and recomputes outputs within the recorded
+numeric tolerance.

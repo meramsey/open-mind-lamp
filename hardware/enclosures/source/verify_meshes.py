@@ -3,7 +3,7 @@
 
 Checks closed manifold edges, coherent winding, one connected shell, positive
 volume, nonzero triangles, millimetre scale, bed placement and P1S envelope.
-This is geometric validation; it does not certify physical fit or print quality.
+Scope: STL topology, dimensions, placement and build-volume checks.
 """
 
 from __future__ import annotations
@@ -67,7 +67,7 @@ def main(root: Path, output: Path | None = None):
     actual = {p.relative_to(root).as_posix() for p in (root / "stl").rglob("*.stl")}
     if actual != set(declared):
         raise SystemExit(f"STL inventory mismatch: missing={sorted(set(declared)-actual)}, unexpected={sorted(actual-set(declared))}")
-    report = {"scope": "Digital mesh checks only; physical validation pending", "parts": []}
+    report = {"scope": "STL topology, dimensions, placement and build-volume checks", "parts": []}
     for rel in sorted(declared):
         path = root / rel
         result = verify_stl(path)

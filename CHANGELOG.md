@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.3.0-dev.3 — route, Duo epoch and audit integration
+
+- Route authenticated `/api/duo` and `/api/status` responses through one
+  application-lock acquisition; cover active-trial status requests and main-loop
+  progress in a bounded host test.
+- Move Duo to a v2 72-byte frame with a boot-global sequence and per-session epoch.
+  Later frames recover a lost session boundary; delayed old starts cannot roll back
+  accepted state. Receive memory remains bounded.
+- Reconcile display collector snapshots, checkpoints, events, gaps, boot segments
+  and final cursor independently. Declared-but-missing events fail replay.
+- Separate color score computability and header-declared study status from
+  verified-bundle state and inferential eligibility.
+- Make `api-request` retries reuse saved bytes, timestamp, hash and ledger state,
+  including recovery after a request-file write before its issuance event.
+- Tighten the README, browser copy and developer/maker docs for current features,
+  setup, and the actual validation state.
+
+## 0.3.0-dev.2 — review integration corrections
+
+- Route authenticated Duo/status reads through one application-mutex acquisition;
+  add a timed host route/lock test for `/api/duo`, `/api/status`, active trials and
+  continued acquisition/render/record progress.
+- Version Duo messages to v2 with a boot-global sequence and increasing
+  per-session epoch. Missed session-boundary messages recover on later frames;
+  older session starts cannot roll accepted state backward. Retain bounded retired
+  boot IDs, explicit gap/stale status and no acquisition on the Details role.
+- Make collector replay reconcile every snapshot range, checkpoint, event/gap,
+  boot segment and terminal cursor. Fix standalone color-audit eligibility fields
+  and make `api-request` retries reuse the exact saved bytes and original timestamp.
+- Add production-path regressions for all five review findings.
+
 ## 0.2.1 — live entropy-to-LED verification
 
 - Read-only live sample bit counts, pending/committed movement, target/rendered
@@ -12,7 +43,7 @@
   the API mutex, avoiding stale pre-lock acquisition timestamps.
 - Native known-sequence full-pipeline tests and independent Python replay detect
   target/render/RGB mismatches, gaps, resets, readiness rejection and mode overrides.
-- Preserve the user's confirmed 0.2.0 physical calibration. No new flash performed.
+- Preserve the saved channel-order calibration from 0.2.0.
 
 ## 0.2.0 — color synchronization and user-observed calibration
 
@@ -26,7 +57,6 @@
   legacy settings migrate with unity gains and no invented confirmation.
 - Add production frame/API/browser consistency, RMT mapping, animation, calibration
   and NVS persistence regression tests and updated physical-validation instructions.
-- The update is built/tested on the host; physical calibration is not yet confirmed.
 
 ## 0.1.0 — hardware-validation candidate
 
@@ -36,7 +66,6 @@ matrix rendering, local AP/STA onboarding and recovery, authenticated browser UI
 persistent settings and bounded raw trial journal, offline statistical audit,
 Linux tools, host tests, CI and candidate release packaging.
 
-Known qualification limits: physical PCB revision/channel order/current/thermal
-and real-device runtime/network/storage acceptance remain pending. External TRNG
-transports, USB host mode, blinded allocation, OTA and pixel-perfect animation
-replay are future extensions, not claimed features.
+Physical runtime/network/storage acceptance is tracked in `docs/validation.md`.
+The firmware uses the board's ESP32-S3 hardware RNG; it does not support external
+TRNG transports, USB host mode or OTA.

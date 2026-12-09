@@ -215,6 +215,86 @@ class StudyWorkflowTests(unittest.TestCase):
             self.assertFalse(verified['attempts'][slot]['saved_export']['audit_valid'])
             self.assertTrue((bundle/'exports'/f'{slot}.ndjson').is_file())
 
+    def test_api_request_retry_preserves_bytes_timestamp_hash_and_ledger(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp); apparatus=root/'apparatus.json'; apparatus.write_text('{"synthetic":true}\n')
+            plan=plan_fixture(hashlib.sha256(apparatus.read_bytes()).hexdigest())
+            plan_path=root/'plan.json'; plan_path.write_text(json.dumps(plan)); bundle=root/'bundle'
+            subprocess.run([sys.executable,str(MODULE),'init-bundle',str(plan_path),
+                '--apparatus',str(apparatus),'--directory',str(bundle),'--seed','2'*64],
+                check=True,capture_output=True,text=True)
+            allocation=study.load_json(bundle/'allocation.json'); slot=allocation['assignments'][0]['slot_id']
+            subprocess.run([sys.executable,str(MODULE),'record',str(bundle),'--slot',slot,
+                '--state','started'],check=True,capture_output=True,text=True)
+            request_path=bundle/'requests'/(slot+'.json')
+            ledger_path=bundle/'ledger.ndjson'; ledger_before_issue=ledger_path.read_bytes()
+            first=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertEqual(first.returncode,0,first.stderr)
+            original_bytes=request_path.read_bytes(); original_request=json.loads(original_bytes)
+            self.assertTrue(original_bytes.endswith(b'\n'))
+            # Simulate a crash after exclusive request-file creation but before
+            # appending request_issued. The retry must recover without rewriting it.
+            ledger_path.write_bytes(ledger_before_issue)
+            recovered=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertEqual(recovered.returncode,0,recovered.stderr)
+            self.assertFalse(json.loads(recovered.stdout)['already_issued'])
+            self.assertEqual(request_path.read_bytes(),original_bytes)
+            issued_ledger=ledger_path.read_bytes()
+            events=study.verify_ledger(ledger_path,allocation)[1][slot]
+            request_events=[event for event in events if event['event']=='request_issued']
+            self.assertEqual(len(request_events),1)
+            digest=hashlib.sha256(original_bytes).hexdigest()
+            self.assertEqual(request_events[0]['details']['request_sha256'],digest)
+            self.assertEqual(request_events[0]['details']['request_file'],f'requests/{slot}.json')
+            repeated=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertEqual(repeated.returncode,0,repeated.stderr)
+            self.assertTrue(json.loads(repeated.stdout)['already_issued'])
+            self.assertEqual(request_path.read_bytes(),original_bytes)
+            self.assertEqual(ledger_path.read_bytes(),issued_ledger)
+            self.assertEqual(json.loads(request_path.read_bytes())['client_utc'],original_request['client_utc'])
+
+            changed_timestamp=dict(original_request); changed_timestamp['client_utc']='2030-01-01T00:00:00Z'
+            changed_timestamp_bytes=(json.dumps(changed_timestamp,indent=2)+'\n').encode()
+            request_path.write_bytes(changed_timestamp_bytes)
+            rejected=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertNotEqual(rejected.returncode,0)
+            self.assertIn('request hash',rejected.stderr)
+            self.assertEqual(request_path.read_bytes(),changed_timestamp_bytes)
+            self.assertEqual(ledger_path.read_bytes(),issued_ledger)
+
+            tampered=dict(original_request); tampered['protocol']='changed'
+            tampered_bytes=(json.dumps(tampered,indent=2)+'\n').encode()
+            request_path.write_bytes(tampered_bytes)
+            rejected=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertNotEqual(rejected.returncode,0)
+            self.assertIn('conflicts with allocation',rejected.stderr)
+            self.assertEqual(request_path.read_bytes(),tampered_bytes)
+            self.assertEqual(ledger_path.read_bytes(),issued_ledger)
+
+            request_path.write_bytes(original_bytes)
+            changed_allocation=study.load_json(bundle/'allocation.json')
+            changed_allocation['assignments'][0]['direction']='low' if allocation['assignments'][0]['direction']=='high' else 'high'
+            (bundle/'allocation.json').write_text(json.dumps(changed_allocation)+'\n')
+            rejected=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertNotEqual(rejected.returncode,0)
+            self.assertEqual(request_path.read_bytes(),original_bytes)
+            self.assertEqual(ledger_path.read_bytes(),issued_ledger)
+
+            (bundle/'allocation.json').write_text(json.dumps(allocation)+'\n')
+            request_path.unlink()
+            rejected=subprocess.run([sys.executable,str(MODULE),'api-request',str(bundle),'--slot',slot],
+                capture_output=True,text=True)
+            self.assertNotEqual(rejected.returncode,0)
+            self.assertIn('exact file is missing',rejected.stderr)
+            self.assertFalse(request_path.exists())
+            self.assertEqual(ledger_path.read_bytes(),issued_ledger)
+
     def test_unstarted_missing_and_aborted_slots_verify_without_invented_starts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp); apparatus=root/'apparatus.json'; apparatus.write_text('{"synthetic":true}\n')
@@ -404,10 +484,16 @@ class StudyWorkflowTests(unittest.TestCase):
                 self.assertEqual(completed.returncode,0,completed.stderr)
             result=study.verify_bundle(bundle)
             self.assertTrue(result['synthetic_data'])
+            self.assertEqual(result['status'],'pilot')
+            self.assertTrue(result['study_bundle_verified'])
+            self.assertFalse(result['inferentially_eligible'])
+            self.assertEqual(result['inferential_eligibility_reason'],'synthetic_fixture_data')
             self.assertEqual(result['analysis']['method'],'paired-color-hit-fraction-randomization-v1')
             self.assertEqual(result['analysis']['mean_intention_minus_control'],1.0)
             self.assertEqual(result['analysis']['randomization_test']['p_value'],.25)
             self.assertIn('SYNTHETIC',result['analysis']['interpretation'])
+            self.assertTrue(all(item['color_outcome']['hits']>=0
+                                for item in result['session_accounting'].values()))
 
 
 if __name__=='__main__': unittest.main()

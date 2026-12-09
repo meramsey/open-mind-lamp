@@ -11,16 +11,16 @@ Version 1.0 - print-fit prototype, units: millimetres
 
 No soldering or extra LEDs are required. Common M3 screws/nuts, small zip ties
 and double-sided tape are used. Duo's front display is designed around a
-sideways right-angle USB-C plug like the red one in your photo. Test your exact
+sideways right-angle USB-C plug. Test your exact
 plug and cable before printing or assembling the full case.
 
 Separate USB cords route through an accessible rear gate. Keep zip-tie heads
 inside the base. Use separate USB power ports; do not splice the boards' 5V
-pins together. The enclosure does not add paired display firmware.
+pins together. Configure Duo roles and the encrypted peer link in the firmware UI.
 
-The STLs and assemblies passed digital geometry checks. They have not been
-physically printed, fitted to your exact boards/cables, or thermally/optically
-tested. Full parametric source and editable STEP solids are included.
+The STLs and assemblies passed digital geometry checks. Check actual board, plug
+and cable fit before final assembly. See `VALIDATION.md` for current print status.
+Full parametric source and editable STEP solids are included.
 
 The fully assembled STEP files are for reference, NOT for printing in one piece.
 Read the part-count tables; print four feet and two keepers for Duo.

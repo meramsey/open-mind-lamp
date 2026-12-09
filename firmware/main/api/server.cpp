@@ -3,6 +3,7 @@
 #include "rng_json.hpp"
 #include "networking/network.hpp"
 #include "duo/service.hpp"
+#include "status_route.hpp"
 #include "mbedtls/platform_util.h"
 #include "esp_http_server.h"
 #include "esp_app_desc.h"
@@ -169,12 +170,10 @@ static esp_err_t get(httpd_req_t* r) {
         if(result!=ESP_OK || bad) return ESP_FAIL;
         return httpd_resp_send_chunk(r,nullptr,0);
     }
-    Lock lock(*app);
-    if(!std::strcmp(r->uri,"/api/settings")) return json(r,settings_json(app->settings));
-    if(!std::strcmp(r->uri,"/api/duo")) {
-        Lock lock(*app); return json(r,duo_status(esp_timer_get_time()));
-    }
-    if(!std::strcmp(r->uri,"/api/status")) {
+    esp_err_t status_response=ESP_FAIL;
+    const bool routed=dispatch_status_get<Lock>(r->uri,true,*app,
+        [&](App& state) { status_response=json(r,duo_status(esp_timer_get_time())); },
+        [&](App& current) {
         cJSON* j=cJSON_CreateObject();
         cJSON_AddStringToObject(j,"version",esp_app_get_description()->version);
         cJSON_AddNumberToObject(j,"api_schema",2);
@@ -182,28 +181,34 @@ static esp_err_t get(httpd_req_t* r) {
         cJSON_AddNumberToObject(j,"uptime_s",esp_timer_get_time()/1e6);
         cJSON_AddNumberToObject(j,"free_heap",esp_get_free_heap_size());
         cJSON_AddNumberToObject(j,"min_heap",esp_get_minimum_free_heap_size());
-        cJSON_AddNumberToObject(j,"hue",app->walk.hue()); cJSON_AddNumberToObject(j,"target_hue",app->walk.target());
+        cJSON_AddNumberToObject(j,"hue",current.walk.hue()); cJSON_AddNumberToObject(j,"target_hue",current.walk.target());
         const auto now=esp_timer_get_time();
         cJSON* walk=cJSON_CreateObject();
-        cJSON_AddNumberToObject(walk,"elapsed_us",now-app->walk_started_us);
-        cJSON_AddNumberToObject(walk,"reset_count",static_cast<double>(app->walk_reset_count));
-        cJSON_AddNumberToObject(walk,"last_reset_us",static_cast<double>(app->last_walk_reset_us));
-        cJSON_AddStringToObject(walk,"last_reset_reason",app->last_walk_reset_reason);
-        cJSON_AddStringToObject(walk,"last_reset_id",app->last_walk_reset_id);
-        char boot_id[9]; std::snprintf(boot_id,sizeof(boot_id),"%08" PRIx32,app->rng.boot_id);
+        cJSON_AddNumberToObject(walk,"elapsed_us",now-current.walk_started_us);
+        cJSON_AddNumberToObject(walk,"reset_count",static_cast<double>(current.walk_reset_count));
+        cJSON_AddNumberToObject(walk,"last_reset_us",static_cast<double>(current.last_walk_reset_us));
+        cJSON_AddStringToObject(walk,"last_reset_reason",current.last_walk_reset_reason);
+        cJSON_AddStringToObject(walk,"last_reset_id",current.last_walk_reset_id);
+        char boot_id[9]; std::snprintf(boot_id,sizeof(boot_id),"%08" PRIx32,current.rng.boot_id);
         cJSON_AddStringToObject(walk,"boot_id",boot_id);
         cJSON_AddStringToObject(walk,"settings_save_semantics","preserve; explicit /api/walk/restart resets");
         cJSON_AddItemToObject(j,"walk",walk);
-        cJSON_AddItemToObject(j,"color",color_json(app->color,now));
-        cJSON_AddItemToObject(j,"calibration",calibration_json(app->calibration,app->settings,now));
-        cJSON_AddItemToObject(j,"rng",rng_json(app->rng,app->walk,app->settings,app->health,app->last_word,entropy_ready_checked(),now));
-        cJSON_AddNumberToObject(j,"rng_words",static_cast<double>(app->health.words));
-        cJSON_AddNumberToObject(j,"rng_ones",static_cast<double>(app->health.ones));
-        cJSON_AddNumberToObject(j,"missed_slots",static_cast<double>(app->missed_slots));
-        cJSON_AddBoolToObject(j,"rng_failed",app->health.failed()); cJSON_AddBoolToObject(j,"led_ok",app->led_ok);
-        cJSON_AddItemToObject(j,"network",network_status()); cJSON_AddItemToObject(j,"session",app->session.status());
+        cJSON_AddItemToObject(j,"color",color_json(current.color,now));
+        cJSON_AddItemToObject(j,"calibration",calibration_json(current.calibration,current.settings,now));
+        cJSON_AddItemToObject(j,"rng",rng_json(current.rng,current.walk,current.settings,current.health,current.last_word,entropy_ready_checked(),now));
+        cJSON_AddNumberToObject(j,"rng_words",static_cast<double>(current.health.words));
+        cJSON_AddNumberToObject(j,"rng_ones",static_cast<double>(current.health.ones));
+        cJSON_AddNumberToObject(j,"missed_slots",static_cast<double>(current.missed_slots));
+        cJSON_AddBoolToObject(j,"rng_failed",current.health.failed()); cJSON_AddBoolToObject(j,"led_ok",current.led_ok);
+        cJSON_AddItemToObject(j,"network",network_status()); cJSON_AddItemToObject(j,"session",current.session.status());
         cJSON_AddItemToObject(j,"duo",duo_status(now));
-        return json(r,j);
+        status_response=json(r,j);
+    });
+    if(routed) return status_response;
+    if(!std::strcmp(r->uri,"/api/settings")) {
+        Lock lock(*app);
+        if(!lock.owns_lock()) return ESP_FAIL;
+        return json(r,settings_json(app->settings));
     }
     return fail(r,"404 Not Found","{\"error\":\"Unknown route\"}");
 }

@@ -1,5 +1,5 @@
 Geometry: actual supplied printable STL meshes, using manifest assembly transforms.
-Hero: illustrative opal appearance and light, not a measured optical prediction.
+Hero: neutral-white CAD rendering for illustration.
 Routing: transparent housing for explanation; actual base prints opaque.
 Layout: Solo on the left; Duo on the right in every view.
 Cable legend: red = lamp board, blue = details-display board.

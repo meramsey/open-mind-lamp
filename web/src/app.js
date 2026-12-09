@@ -139,7 +139,7 @@ function showState(state) {
   $('stop').disabled = !s.active; $('export').disabled = !s.available || s.active; $('clear').disabled = !s.available || s.active;
   $('network').textContent = `${state.network.ap_ssid} · AP: 192.168.4.1 · LAN: ${state.network.station_ip || 'not connected'} · ${state.network.hostname}.local`;
   const duo=state.duo || {};
-  $('duo-state').textContent=`${duo.role || 'disabled'} · device STA MAC: ${duo.device_mac || '—'} · peer: ${duo.peer_mac || '—'} · ${duo.fresh ? 'FRESH' : duo.paired ? 'STALE / DISCONNECTED' : 'UNPAIRED'} · remote ${duo.remote_session_active ? 'trial active' : 'idle'} · received #${duo.sequence_received || 0}${duo.sequence_gap ? ' · SEQUENCE GAP' : ''} · remote samples ${duo.remote_sample_count || 0} · remote health ones ${duo.remote_health_ones || 0}`;
+  $('duo-state').textContent=`${duo.role || 'disabled'} · device STA MAC: ${duo.device_mac || '—'} · peer: ${duo.peer_mac || '—'} · ${duo.fresh ? 'FRESH' : duo.paired ? 'STALE / DISCONNECTED' : 'UNPAIRED'} · remote ${duo.remote_session_active ? 'trial active' : 'idle'} · epoch ${duo.session_epoch || 0} · received #${duo.sequence_received || 0}${duo.sequence_gap ? ' · SEQUENCE GAP' : ''} · gaps ${duo.gaps_total || 0} · dropped ${duo.discarded_packets || 0} · remote samples ${duo.remote_sample_count || 0} · remote health ones ${duo.remote_health_ones || 0}`;
   showCalibration(state.calibration, state);
 }
 async function poll() {

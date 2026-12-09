@@ -304,12 +304,31 @@ class AnalysisTests(unittest.TestCase):
         color=report['color_outcome']
         self.assertTrue(color['exact_score_computable'])
         self.assertFalse(color['inferentially_eligible'])
+        self.assertFalse(color['study_bundle_verified'])
+        self.assertEqual(color['declared_study_status'],'synthetic_test')
         self.assertEqual(color['target_name'],'magenta')
         self.assertEqual(color['recorded_choices'],2)
         self.assertEqual(color['hits'],2)
         self.assertAlmostEqual(color['statistics']['p_value_exact'],1/64)
         indices=[word&7 for word in range(256)]
         self.assertEqual([indices.count(i) for i in range(8)],[32]*8)
+
+    def test_standalone_unverified_confirmatory_claim_never_sets_color_inference_eligible(self):
+        # Deliberately false non-synthetic provenance fields model an unverified
+        # header claim; this temporary fixture is never experimental data.
+        records=fixture_color_v2()
+        records[0]['provenance'].update(synthetic_data=False,complete_at_acquisition=True)
+        records[0]['study']['status']='locked_confirmatory'
+        records[0]['study'].update(study_id='unverified-claim',plan_sha256='e'*64,
+                                   allocation_id='B0001-S1',allocation_sha256='f'*64)
+        report,_=self.audit(records)
+        color=report['color_outcome']
+        self.assertTrue(color['exact_score_computable'])
+        self.assertEqual(color['declared_study_status'],'locked_confirmatory')
+        self.assertFalse(color['study_bundle_verified'])
+        self.assertFalse(color['inferentially_eligible'])
+        self.assertFalse(report['fixed_n_eligible'])
+        self.assertEqual(report['protocol_eligibility'],'not_established_without_verified_study_bundle')
 
     def test_exact_color_binomial_hit_math(self):
         scored=analyze.color_binomial_statistics(2,2,'greater')

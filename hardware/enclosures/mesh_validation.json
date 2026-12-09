@@ -1,5 +1,5 @@
 {
-  "scope": "Digital mesh checks only; physical validation pending",
+  "scope": "STL topology, dimensions, placement and build-volume checks",
   "parts": [
     {
       "file": "stl/common/board_keeper.stl",
