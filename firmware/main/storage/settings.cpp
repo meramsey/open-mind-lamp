@@ -1,4 +1,5 @@
 #include "settings.hpp"
+#include "bounded_json.hpp"
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "esp_log.h"
@@ -26,6 +27,8 @@ cJSON* settings_json(const Settings& s) {
     NUM(brightness); NUM(saturation); NUM(sensitivity); NUM(smoothing_ms);
     NUM(starting_hue); NUM(sample_hz); NUM(accumulation_ms); NUM(frame_hz); NUM(pixel);
     NUM(gain_red); NUM(gain_green); NUM(gain_blue);
+    NUM(palette_window_words); NUM(palette_stage_net); NUM(palette_stage_increment);
+    NUM(palette_leap_net); NUM(palette_white_words); NUM(palette_target);
 #undef NUM
     cJSON_AddNumberToObject(j, "mode", static_cast<int>(s.mode));
     cJSON_AddBoolToObject(j, "enabled", s.enabled);
@@ -45,12 +48,14 @@ bool patch_settings(const cJSON* j, Settings& output) {
         DOUBLE(brightness) DOUBLE(saturation) DOUBLE(sensitivity) DOUBLE(smoothing_ms) DOUBLE(starting_hue)
         DOUBLE(gain_red) DOUBLE(gain_green) DOUBLE(gain_blue)
         INTEGER(sample_hz) INTEGER(accumulation_ms) INTEGER(frame_hz) INTEGER(pixel)
+        INTEGER(palette_window_words) INTEGER(palette_stage_net) INTEGER(palette_stage_increment)
+        INTEGER(palette_leap_net) INTEGER(palette_white_words) INTEGER(palette_target)
         BOOL(enabled) BOOL(rgb_order) BOOL(channel_order_confirmed)
 #undef DOUBLE
 #undef INTEGER
 #undef BOOL
         if (!std::strcmp(item->string, "mode") && cJSON_IsNumber(item) &&
-            item->valuedouble >= 0 && item->valuedouble <= 6 && std::floor(item->valuedouble)==item->valuedouble) {
+            item->valuedouble >= 0 && item->valuedouble <= 9 && std::floor(item->valuedouble)==item->valuedouble) {
             s.mode=static_cast<Mode>(item->valueint); continue;
         }
         return false;
@@ -62,7 +67,7 @@ Settings load_settings() {
     Settings s;
     char buffer[1024];
     if (read_secret("settings_v1", buffer, sizeof(buffer))) {
-        cJSON* j=cJSON_Parse(buffer);
+        cJSON* j=parse_bounded_json(buffer,std::strlen(buffer));
         if (!patch_settings(j,s)) ESP_LOGW("storage", "Invalid saved settings; using validated defaults");
         cJSON_Delete(j);
     }

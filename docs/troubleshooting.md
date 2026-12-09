@@ -44,15 +44,13 @@ forget home credentials; avoid holding it across reset unless entering the loade
 ## LEDs wrong color, too warm, or resets
 
 Manufacturer examples disagree about RGB/GRB; follow the guided low-brightness
-procedure in [color-calibration.md](color-calibration.md). The old 0.1.0 dashboard
-used an independent fixed-HSL swatch; deploy the matched 0.2.0 firmware/UI update
-to see final-command RGB snapshots. Literal PWM bytes make the new swatch dim;
-it is not an optical screen/LED match. Compare physical color names during the
-workflow, not screenshot brightness. Geometry affects pixel placement, not
-uniform lamp behavior. Ensure all 64 chain indices light in diagnostic mode.
+procedure in [color-calibration.md](color-calibration.md). A matched firmware/UI
+pair reports the final RGB command. Compare observed color names during
+calibration. Geometry affects pixel placement, not uniform lamp behavior. Ensure
+all 64 chain indices light in diagnostic mode.
 
-Reduce brightness immediately if the board gets hot. Check actual supply/cable
-voltage/current and ventilation. A software cap is not a measured thermal guarantee.
+Reduce brightness immediately if the board gets hot. Check supply/cable voltage,
+current and ventilation; measure temperature before extended enclosed use.
 Use a proper regulated 5 V source; never feed 5 V into a GPIO. Repeated brownout
 resets can interrupt trials and should be investigated before collecting data.
 
@@ -60,7 +58,7 @@ resets can interrupt trials and should be investigated before collecting data.
 
 An RNG gross-failure alarm latches until reboot and disables lamp sampling/LEDs.
 Export the affected trial, record the event and examine source readiness/power/
-firmware before restarting. Passing basic tests cannot establish unpredictability.
+firmware before restarting.
 
 `missed_slots` is a cumulative diagnostic. Lateness/intervals in the export are
 actual timing evidence. Flash writes and Wi-Fi can delay software sampling;

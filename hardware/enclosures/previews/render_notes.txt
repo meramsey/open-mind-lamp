@@ -1,0 +1,9 @@
+Geometry: actual supplied printable STL meshes, using manifest assembly transforms.
+Hero: neutral-white CAD rendering for illustration.
+Routing: transparent housing for explanation; actual base prints opaque.
+Layout: Solo on the left; Duo on the right in every view.
+Cable legend: red = lamp board, blue = details-display board.
+Display connection proxy uses a down-facing right-angle USB plug and sideways cord exit.
+PCBs, LEDs, USB bodies and cable curves are schematic references, not printable parts.
+Cable curves indicate routes; fit and bend radius must be checked with actual cords.
+Exploded preview is an assembly illustration; print separate STL files only.

@@ -22,22 +22,28 @@ deadlines, accumulation has its own deadline, and rendering has a separate frame
 deadline. The main task yields every tick. There is no browser-driven animation
 clock. When late, acquisition records one current word, records lateness, counts
 missed slots, and advances its deadline without fabricating catch-up samples.
-Flash/NVS activity may introduce timing jitter; it is observable in exported data.
+Flash/NVS activity may introduce timing jitter; event timestamps record actual timing.
 
 The HTTP task and lamp task share one mutex. Settings/record operations are
 serialized. Export is only allowed after recording stops; streaming the saved
 file does not hold the lamp mutex. No heap allocations are performed per animation
 frame; `fprintf` uses a bounded record format and libc buffering. JSON allocation
 is confined to boot/API/session header operations. SPIFFS writes happen in the
-sampling loop, so this is not a hard-real-time instrument.
+sampling loop, so acquisition timing is software-scheduled.
 
-A 128-event fixed RAM ring records successful hardware acquisitions and window
-commits, with no sampling-path allocation/flash log. Read-only status diagnostics
-use actual `Walk` accumulator/commit fields. An explicit trace GET copies the
-ring once under lock and streams it outside the lock. Successful frame snapshots
-also retain exact smoothing inputs/output for independent replay. The dashboard
-uses its existing poll; only an explicitly invoked bounded host verifier fetches
-raw events. These diagnostics are never experiment records.
+A 64-event fixed RAM ring records accepted/rejected acquisitions, settings/reset
+boundaries, window commits and transmitted frames. It uses no sampling-path heap
+allocation or flash log. An authenticated trace GET copies the ring/checkpoint
+under lock and streams it outside the lock; the host collector/replayer uses this
+record for independent display reconstruction. The dashboard uses its existing
+status poll. Diagnostic traces are separate from experiment records.
+
+The v2 palette state includes the deviation-window accumulator, logical stage,
+selection/leap phases and score counters in every trace checkpoint. The bounded
+event struct is at most 800 bytes (50 KiB for 64 entries). `/api/status` reports a
+separate last-16-transition history; it is a live view, while session exports
+reconstruct complete histories from raw samples. Palette evolution and health
+monitoring remain independent of frame rate and browser polling.
 
 ## Modules
 
@@ -47,8 +53,8 @@ raw events. These diagnostics are never experiment records.
   or USB adapters must implement provenance, readiness, transport integrity and
   their own validation. USB-host TRNG support is **not implemented**: the board's
   native USB is currently used as a device and host/power requirements differ.
-- `entropy/deterministic.hpp`: SplitMix64-derived test stream, test-only. Not
-  included by production code; never suitable for an experimental hardware source.
+- `entropy/deterministic.hpp`: SplitMix64-derived stream for host tests; not linked
+  into firmware.
 - `lighting/color.*`: allocation-free shared mode/color/mask frame builder and
   successful-transmission snapshot. `lighting/matrix.*` only maps/transmits it.
 - `lighting/calibration.*`: user-observed RGB/GRB inference, seven-color
@@ -67,9 +73,8 @@ Calibration order and optional gains use the existing NVS settings document with
 backwards-compatible defaults. A prior saved order is never replaced just because
 its confirmation flag is missing. Only user-confirmed Save or an explicit manual
 ordering edit can change it. Native tests exercise production persistence through
-an NVS double and production rendering through a configured-GRB LED driver double;
-browser fixtures use the production frame serializer. Hardware optical acceptance
-is still a distinct requirement.
+  an NVS double and production rendering through a configured-GRB LED driver double;
+  browser fixtures use the production frame serializer.
 
 ## Entropy and health
 
@@ -85,15 +90,13 @@ Do not add ADC use or sleep without reviewing the entropy contract.
 
 The continuous monitors, in LSB-first bit order, latch on a run of 64 equal bits
 or a disjoint 1024-bit window with fewer than 384 or more than 640 ones. They
-start at boot and span sample words. They are deliberately broad gross-failure
-indicators, not SP 800-90B certification or a min-entropy estimate. On an alarm,
+start at boot and span sample words. These are gross-failure guards; they do not
+estimate min-entropy. On an alarm,
 the triggering word remains in the trial, the trial is labeled `health_failure`,
 sampling stops and LEDs turn off. Reboot clears the latch; investigate first.
 
-These monitors cannot detect all faults, prove fresh entropy, or show genuine
-unpredictability. Trial-start health history is not reset, so independently
-rechecking a session alone may not reproduce an alarm spanning pretrial bits.
-The recorded per-word health status is authoritative for that acquisition history.
+The monitors are not a complete source-quality test. Health history spans trial
+starts; per-word records preserve acquisition-time decisions.
 
 ## Persistence and recovery
 
@@ -111,8 +114,8 @@ continue. Manual initialization has a separate explicit erase command.
 
 Normal lamp mode writes no samples or hue checkpoints. Boot resumes saved mode
 from the configured starting hue rather than wearing flash with frame updates.
-Interrupted experiments are never resumed as though uninterrupted. No OTA,
-secure boot or flash encryption provisioning is performed by this release.
+Interrupted experiments are never resumed as though uninterrupted. This build
+profile leaves OTA, secure boot and flash-encryption provisioning disabled.
 
 ## Security boundary
 
@@ -120,7 +123,6 @@ Unique random AP password and admin token are generated from physical entropy
 and stored in NVS. The UI is local HTTP with an Authorization bearer token; all
 API reads/writes require it. No CORS permission is emitted; cross-origin pages
 cannot supply the required header without a rejected preflight. CSP and no-store
-headers limit common browser risks. This is not TLS: other parties on a trusted
-LAN may observe traffic. NVS is **not encrypted at rest** in the reproducible
-default profile. Physical USB/flash access reveals secrets; that is the recovery
-trust channel. Use a trusted local network and do not port-forward this service.
+headers limit common browser risks. The API uses HTTP, so use a trusted local
+network and do not port-forward it. Default NVS storage is not encrypted at rest;
+physical USB/flash access can expose credentials.

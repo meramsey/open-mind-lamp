@@ -1,0 +1,4 @@
+# Preserve verified STEP exports byte-for-byte; their source exporter writes
+# trailing spaces as part of the exchanged text representation.
+hardware/enclosures/step/*.step whitespace=-blank-at-eol
+hardware/enclosures/docs/*.pdf binary

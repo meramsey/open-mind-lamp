@@ -1,0 +1,22 @@
+{
+  "design_version": "1.0-fit-prototype",
+  "toolchain": {
+    "python": "3.12.3",
+    "cadquery": "2.7.0",
+    "cadquery_ocp": "7.8.1.1",
+    "numpy": "2.5.5",
+    "scipy": "1.18.1",
+    "platform": "Linux x86_64"
+  },
+  "method": "build_enclosures.py --output into a clean separate candidate directory; imported assets were not overwritten",
+  "results": {
+    "stl_count": 23,
+    "step_count": 25,
+    "all_stl_files_byte_identical": true,
+    "all_step_files_byte_identical": false,
+    "part_dimensions_match_manifest_within_mm": 0.01,
+    "solo_unintended_overlaps": 0,
+    "duo_unintended_overlaps": 0
+  },
+  "interpretation": "All 23 generated STL files were byte-identical to the imported originals in this run. No byte-identity claim is made for STEP outputs; metadata/tessellation/export differences remain possible. This validates a software regeneration in this named environment, not physical fit or printer behavior."
+}

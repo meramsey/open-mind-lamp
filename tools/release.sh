@@ -6,6 +6,10 @@ source "$(dirname -- "$0")/common.sh"
 "$ROOT/tools/build.sh"
 activate_idf
 mkdir -p "$ROOT/release"
+python3 -m venv "$ROOT/.tools/manuals-venv"
+"$ROOT/.tools/manuals-venv/bin/python" -m pip install -r "$ROOT/docs/manuals/requirements.lock.txt"
+"$ROOT/.tools/manuals-venv/bin/python" "$ROOT/tools/build-manuals.py" --output "$ROOT/release/manuals"
+"$ROOT/.tools/manuals-venv/bin/python" "$ROOT/tools/validate-manuals.py" "$ROOT/release/manuals" --renders "$ROOT/release/manual-renders"
 python -m pip freeze > "$ROOT/release/python-tools.txt"
 python -m esp_idf_sbom create "$ROOT/firmware/build/project_description.json" \
     --no-sync-excluded-cves --file-tags --rem-unused --format spdx-json@2.2 \

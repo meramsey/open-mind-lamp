@@ -1,0 +1,19 @@
+{
+  "design_version": "1.0-fit-prototype",
+  "reported_user_observations": [
+    "Solo shade printed",
+    "Solo lamp carrier printed",
+    "Solo board keeper printed",
+    "Temporary shade-lighting observation was favorable",
+    "Solo provisionally assembled and powered successfully",
+    "Final enclosure screws are not yet installed"
+  ],
+  "not_reported_complete": [
+    "Final screw installation",
+    "Measured full-case clearances and cable strain relief",
+    "Electrical/current and thermal acceptance",
+    "Calibrated optical measurements",
+    "Duo assembly and fit"
+  ],
+  "duo_board_pairing_or_telemetry": "Not implemented or validated by this enclosure package"
+}

@@ -12,5 +12,5 @@
 - Public data/archive location and external hash anchoring:
 - Independent replication plan:
 
-Retain every scheduled trial and explain missing/failure cases. Do not reinterpret
-an exploratory p-value as confirmation of a causal mechanism.
+Retain every scheduled trial. Apply the predeclared missing/exclusion policy and
+record deviations before analysis.

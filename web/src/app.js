@@ -4,33 +4,106 @@ let token = sessionStorage.getItem('oml-token') || '';
 let current = null;
 let pollPromise = null, epoch = 0, calibrationBusy = false, calibrationKey = '';
 let colorReceivedAt = 0, colorTransitMs = 0;
+let restartRequestCounter = 0;
+let restartBusy = false;
+let lockedStudyRequest = null;
+let connected = false, settingsLoaded = false, mutationBusy = false, firmwareChanged = false, loadedVersion = null;
+let loadedIdentity = null;
+let applyingSettings = false;
+const dirtyFields = new Set();
+const simpleFields = new Set(['enabled','mode','brightness','saturation','starting_hue','smoothing_ms']);
+const simpleModes = new Set([0,1,2,7,8]);
+const modeDescriptions = {
+  0:'Holds a selected color. Starting color sets its hue directly.',
+  1:'Gently wanders around the color wheel. This is the continuous Random Walk.',
+  2:'Gently pulses in brightness while the underlying color walk continues.',
+  3:'Lights one selected LED for checking wiring and position.',
+  4:'Holds a manual test color; guided wiring calibration is a separate Advanced action.',
+  5:'Shows recent random-word activity as a pixel pattern.',
+  6:'Shows whether an experimental recording is active.',
+  7:'Starts white and gradually reveals a color when random activity reaches four increasing levels.',
+  8:'Moves between eight colors based on random activity; larger deviations can produce a white flash and a direct leap.',
+  9:'Scores a fixed number of independently chosen colors for a preplanned experiment.'
+};
+function preference(key, fallback) { try { return localStorage.getItem(key) || fallback; } catch { return fallback; } }
+function remember(key, value) { try { localStorage.setItem(key,value); } catch { /* Browser privacy policy: keep this tab usable. */ } }
+function setInterface(view) {
+  const selected=view==='advanced'?'advanced':'simple';
+  document.body.dataset.interface=selected; remember('oml-view',selected);
+  $('view-simple').setAttribute('aria-pressed',String(selected==='simple'));
+  $('view-advanced').setAttribute('aria-pressed',String(selected==='advanced'));
+  updateOutputs(); // Presentation only: never send settings or reload form values.
+}
+function updateLocks() {
+  const s=current?.session, c=current?.calibration;
+  const unavailable=!connected || !settingsLoaded || firmwareChanged || mutationBusy || applyingSettings;
+  $('lamp-fields').disabled=unavailable || !!s?.active || !!c?.active;
+  $('restart-walk').disabled=unavailable || restartBusy || !current?.walk || !!s?.active || !!c?.active;
+  $('reload-settings').disabled=!connected || mutationBusy;
+  $('trial-fields').disabled=unavailable || !!s?.active || !!c?.active || !!s?.available || !!current?.rng_failed || !s?.storage_ready || current?.duo?.role==='details_display';
+  for(const id of ['wifi','duo-config']) for(const e of $(id).elements) e.disabled=unavailable || !!s?.active || !!c?.active;
+  $('recover').disabled=unavailable || !!s?.active || !!c?.active;
+  $('duo-unpair').disabled=unavailable || !!s?.active || !!c?.active || !current?.duo?.paired;
+  $('stop').disabled=unavailable || !s?.active;
+  $('export').disabled=!connected || !s?.available || !!s?.active;
+  $('clear').disabled=unavailable || !s?.available || !!s?.active;
+  $('calibration-start').disabled=unavailable || calibrationBusy || current?.duo?.role==='details_display' || !!s?.active || !!c?.active || !!current?.rng_failed || !current?.led_ok || !current?.network?.rf_entropy_ready;
+  for(const id of ['calibration-match','calibration-report','calibration-save']) $(id).disabled=unavailable || calibrationBusy || !c?.presented;
+  $('calibration-cancel').disabled=unavailable || calibrationBusy;
+}
+function lockAssignmentFields(locked) {
+  for (const name of ['condition','direction','protocol','samples']) $('trial').elements.namedItem(name).disabled = locked;
+}
 function notice(message, error = false) {
-  $('notice').textContent = message;
+  if ($('notice').textContent !== message) $('notice').textContent = message;
   $('notice').classList.toggle('error', error);
 }
+function connection(message) { if($('connection-status').textContent!==message) $('connection-status').textContent=message; }
 async function api(path, data) {
+  const mutation=data!==undefined;
+  if(mutation && (mutationBusy || !connected || !settingsLoaded || firmwareChanged))
+    throw new Error(mutationBusy?'Please wait for the current action to finish.':'Connect to the lamp and load its settings before making changes.');
+  if(mutation) { mutationBusy=true; updateLocks(); }
   const requestToken = token;
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),path==='export'?30000:8000);
+  try {
   const response = await fetch(`/api/${path}`, {
     method: data === undefined ? 'GET' : 'POST', cache: 'no-store',
+    signal:controller.signal,
     headers: { Authorization: `Bearer ${requestToken}`, 'Content-Type': 'application/json' },
     ...(data === undefined ? {} : { body: JSON.stringify(data) })
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    if (response.status === 401 && token === requestToken) { token = ''; ++epoch; sessionStorage.removeItem('oml-token'); $('login').hidden = false; }
+    if (response.status === 401 && token === requestToken) { token = ''; ++epoch; sessionStorage.removeItem('oml-token'); $('login').hidden = false; connected=false; updateLocks(); throw new Error('Token not accepted. Copy the lamp’s admin token again; your form edits are still here.'); }
     throw new Error(detail.error || `Device returned HTTP ${response.status}`);
   }
-  return path === 'export' ? response.blob() : response.json();
+  return await (path === 'export' ? response.blob() : response.json());
+  } catch(error) {
+    if(error.name==='AbortError' || error instanceof TypeError) {
+      connected=false; connection('Disconnected — reconnecting'); updateLocks();
+      if(path==='export') throw new Error('Download interrupted. The saved trial is still on the lamp; reconnect and download again before clearing it.');
+      throw new Error(mutation?'Connection lost while saving. The change may have reached the lamp; check its saved settings before retrying. Nothing is resubmitted automatically.':'Cannot reach the lamp. Stay on its Wi-Fi or home network; your unsaved edits are kept.');
+    }
+    throw error;
+  } finally { clearTimeout(timeout); if(mutation) { mutationBusy=false; updateLocks(); } }
 }
-function setForm(settings) {
+function setForm(settings, preserveDirty = true) {
   for (const [name, value] of Object.entries(settings)) {
     const element = $('controls').elements.namedItem(name);
-    if (element) { if (element.type === 'checkbox') element.checked = value; else element.value = value; }
+    if (element && (!preserveDirty || !dirtyFields.has(name))) { if (element.type === 'checkbox') element.checked = value; else element.value = value; }
   }
-  updateOutputs();
+  settingsLoaded=true; updateOutputs(); updateLocks();
 }
 function updateOutputs() {
-  for (const input of document.querySelectorAll('input[type=range]')) input.nextElementSibling.textContent = input.value;
+    for(const element of $('controls').elements) if(element.name && !simpleFields.has(element.name)) element.disabled=document.body.dataset.interface==='simple';
+    for (const input of document.querySelectorAll('input[type=range]')) input.nextElementSibling.textContent = ['brightness','saturation'].includes(input.name)?`${(Number(input.value)*100).toFixed(1)}%`:`${input.value}°`;
+    const select=$('controls').elements.namedItem('mode'); const mode=Number(select.value);
+    for(const option of select.options) option.hidden=document.body.dataset.interface==='simple' && !simpleModes.has(Number(option.value)) && Number(option.value)!==mode;
+    $('mode-description').textContent=(modeDescriptions[mode] || 'Advanced visual mode.')+(!simpleModes.has(mode)&&document.body.dataset.interface==='simple'?' Open Advanced for its detailed controls.':'');
+    $('palette-controls').hidden=![7,8].includes(mode);
+    $('draft-status').textContent=dirtyFields.size?'Unsaved lighting edits — switching views or reconnecting will not apply them.':'No unsaved lighting changes.';
 }
 function colorAge() {
   if (!current?.color || !token) { $('color-age').textContent = 'No current color snapshot'; return; }
@@ -54,11 +127,24 @@ function showCalibration(c, state) {
   $('calibration-cancel').disabled = calibrationBusy;
 }
 function showState(state) {
+  const reconnected=!connected && settingsLoaded;
+  const identity=state.duo?.device_mac || state.network?.hostname;
+  if((loadedVersion && loadedVersion!==state.version) || (state.api_schema && state.api_schema!==2) || (loadedIdentity && identity && loadedIdentity!==identity)) {
+    firmwareChanged=true; notice('Lamp identity or firmware changed. Reload this page before applying changes; no settings were resubmitted.',true);
+  }
+  if(!loadedVersion) loadedVersion=state.version;
+  if(!loadedIdentity) loadedIdentity=identity;
+  connected=true; connection(firmwareChanged?'Firmware changed — reload page':'Connected locally');
+  if(reconnected && !firmwareChanged) notice('Reconnected locally. Your edits are kept; review saved settings before retrying any interrupted save.');
   current = state; colorReceivedAt = performance.now();
   $('login').hidden = true;
   const color = state.color;
   if (!color) throw new Error('Firmware lacks rendered color state; deploy the matching update.');
   const command = color.commanded_rgb;
+  const maximum=Math.max(...command);
+  const preview=maximum>0?command.map(value=>Math.round(value*255/maximum)):[0,0,0];
+  $('simple-orb').style.backgroundColor=color.valid?`rgb(${preview.join(', ')})`:'transparent';
+  $('simple-orb').setAttribute('aria-label',color.valid?`Normalized color-family preview ${preview.join(', ')}; not optical brightness`:'Color preview unavailable');
   $('hue').textContent = color.logical_hue.toFixed(1);
   $('orb').style.backgroundColor = color.valid ? `rgb(${command.join(', ')})` : 'transparent';
   $('orb').style.boxShadow = 'none';
@@ -76,6 +162,15 @@ function showState(state) {
     'RF entropy condition': state.network.rf_entropy_ready ? 'Active, no power save' : 'Unavailable',
     'Missed sample slots': state.missed_slots, 'Free heap': `${state.free_heap} bytes`
   };
+  if (state.walk) {
+    entries['Walk elapsed (this boot/reset)'] = `${(state.walk.elapsed_us / 1e6).toFixed(1)} s`;
+    entries['Walk resets / last reason'] = `${state.walk.reset_count} · ${state.walk.last_reset_reason}`;
+    entries['Boot identifier'] = state.walk.boot_id;
+  }
+  if(state.stack) {
+    entries['Main stack minimum free'] = `${state.stack.main_free_min_bytes} / ${state.stack.main_size_bytes} bytes`;
+    entries['HTTP stack minimum free'] = `${state.stack.http_free_min_bytes} / ${state.stack.http_size_bytes} bytes`;
+  }
   $('diagnostics').replaceChildren(...Object.entries(entries).flatMap(([key, value]) => {
     const dt = document.createElement('dt'), dd = document.createElement('dd');
     dt.textContent = key; dd.textContent = value; return [dt, dd];
@@ -83,7 +178,8 @@ function showState(state) {
   const rng = state.rng;
   if (rng) {
     const modes = ['Fixed ambient', 'Random Walk', 'Walk + timed breathing brightness',
-      'Walk + single pixel', 'Fixed manual calibration', 'Walk + RNG activity mask', 'Fixed experiment status'];
+      'Walk + single pixel', 'Fixed manual calibration', 'Walk + RNG activity mask', 'Fixed experiment status',
+       'White-to-Color v2', 'Rainbow v2', 'Fixed-N eight-way color outcome'];
     $('rng-mode').textContent = state.calibration.active ? 'Guided calibration overrides the walk display.' :
       `${modes[color.mode]}${!color.lit_pixels ? ' · output is black' : ''}. Use Random Walk (mode 1), LEDs enabled, for the live causality test.`;
     const values = {
@@ -108,15 +204,34 @@ function showState(state) {
       dt.textContent = key; dd.textContent = value; return [dt, dd];
     }));
   } else $('rng-mode').textContent = 'Live RNG diagnostics require firmware 0.2.1 or later.';
+  const palette=state.palette;
+  const names=['red','orange','yellow','green','cyan','blue','purple','magenta'];
+  const transitions=['none','initial color','activation','stage up','stage down','full color',
+    'return to white','clockwise','counterclockwise','white flash','direct-leap arrival'];
+  if(palette?.dynamics && [7,8].includes(color.mode)) {
+    const d=palette.dynamics;
+    const age=palette.color_since_us?Math.max(0,state.uptime_s-palette.color_since_us/1e6).toFixed(1):'—';
+    $('palette-state').textContent=`${names[palette.index] || 'white'} · target ${names[palette.target_index]} · ${age} s in color · stage ${palette.level}/4 · last window z=${palette.deviation_z.toFixed(2)} · selections ${d.selections} (${d.target_selections} target) · full activations ${d.completed} · returns to white ${d.returns} · steps ${d.steps} · displacement ${45*d.displacement_steps}° · direct leaps ${d.leaps}`;
+    $('palette-history').replaceChildren(...palette.history.map(event => {
+      const li=document.createElement('li');
+      li.textContent=`${(event.at_us/1e6).toFixed(2)} s uptime · ${transitions[event.kind]} · ${names[event.index] || 'white'} · stage ${event.stage} · sample ${event.sample}`;
+      return li;
+    }));
+  } else {
+    $('palette-state').textContent='Choose White-to-Color or Rainbow for palette scoring.';
+    $('palette-history').replaceChildren();
+  }
   const s = state.session;
-  $('session').textContent = `${s.reason} · ${s.count} / ${s.planned} words${s.id ? ` · ${s.id}` : ''}`;
-  $('lamp-fields').disabled = s.active || state.calibration.active;
-  $('trial-fields').disabled = s.active || state.calibration.active || s.available || state.rng_failed || !s.storage_ready;
-  for (const e of $('wifi').elements) e.disabled = s.active || state.calibration.active;
-  $('recover').disabled = s.active || state.calibration.active;
-  $('stop').disabled = !s.active; $('export').disabled = !s.available || s.active; $('clear').disabled = !s.available || s.active;
+  const integrity = s.acquisition_fault ? ` · INTEGRITY FAULT: ${s.rejected_reads} rejected reads, ${s.missed_slots} missed slots${s.acquisition_recovered ? ' · source recovered; fault remains latched' : ''}` : '';
+  const finalization = s.schema === 2 && !s.committed && s.available ? ' · incomplete finalization; retain for diagnosis' : '';
+  const progress=s.color_outcome?`${s.attempts} / ${s.planned} scheduled attempts`:`${s.count} / ${s.planned} words`;
+  const colorProgress=s.color_outcome?` · color choices ${s.color_choices_recorded}/${s.color_choices_scheduled}, ${s.color_choices_missed} missed, ${s.color_hits} hits`:'';
+  $('session').textContent = `${s.reason} · ${progress}${s.id ? ` · ${s.id}` : ''}${colorProgress}${integrity}${finalization}`;
   $('network').textContent = `${state.network.ap_ssid} · AP: 192.168.4.1 · LAN: ${state.network.station_ip || 'not connected'} · ${state.network.hostname}.local`;
+  const duo=state.duo || {};
+  $('duo-state').textContent=`${duo.role || 'disabled'} · device STA MAC: ${duo.device_mac || '—'} · peer: ${duo.peer_mac || '—'} · ${duo.fresh ? 'FRESH' : duo.paired ? 'STALE / DISCONNECTED' : 'UNPAIRED'} · remote ${duo.remote_session_active ? 'trial active' : 'idle'} · epoch ${duo.session_epoch || 0} · received #${duo.sequence_received || 0}${duo.sequence_gap ? ' · SEQUENCE GAP' : ''} · gaps ${duo.gaps_total || 0} · dropped ${duo.discarded_packets || 0} · remote samples ${duo.remote_sample_count || 0} · remote health ones ${duo.remote_health_ones || 0}`;
   showCalibration(state.calibration, state);
+  updateLocks();
 }
 async function poll() {
   if (!token) return;
@@ -128,9 +243,12 @@ async function poll() {
     if (epoch === requestedEpoch && token) {
       colorTransitMs = performance.now() - started; // conservative full request time, no clock synchronization
       showState(state);
+      if (!settingsLoaded) setForm(await api('settings'));
     }
   })();
-  try { await pollPromise; } finally { pollPromise = null; }
+  try { await pollPromise; } catch(error) {
+    connected=false; connection(token?'Disconnected — reconnecting':'Token required'); updateLocks(); throw error;
+  } finally { pollPromise = null; }
 }
 async function refresh() { if (pollPromise) await pollPromise.catch(() => {}); await poll(); }
 async function change(path, data) {
@@ -139,17 +257,104 @@ async function change(path, data) {
 }
 function run(action) { return async event => { event?.preventDefault(); try { await action(); } catch (error) { notice(error.message, true); } }; }
 $('auth').addEventListener('submit', run(async () => {
-  token = $('token').value.trim(); ++epoch; await refresh(); setForm(await api('settings'));
-  sessionStorage.setItem('oml-token', token); $('token').value = ''; notice('Connected locally. Changes are saved only when you press Save.');
+  token = $('token').value.trim(); $('token').value=''; ++epoch; await refresh(); setForm(await api('settings'));
+  sessionStorage.setItem('oml-token', token); notice('Connected locally. Apply Settings saves lighting changes; switching views does not.');
 }));
 $('controls').addEventListener('submit', run(async () => {
+  if(applyingSettings) return;
+  applyingSettings=true; updateLocks();
+  try {
   const data = {};
-  for (const e of $('controls').elements) if (e.name) data[e.name] = e.type === 'checkbox' ? e.checked : Number(e.value);
-  await change('settings', data); notice('Settings saved; walk restarted from starting hue.');
+  for (const e of $('controls').elements) if (e.name && dirtyFields.has(e.name) && (document.body.dataset.interface==='advanced' || simpleFields.has(e.name))) data[e.name] = e.type === 'checkbox' ? e.checked : Number(e.value);
+  if(!Object.keys(data).length) { notice('No edited settings to apply in this view.'); return; }
+  await change('settings', data);
+  for(const name of Object.keys(data)) dirtyFields.delete(name);
+  updateOutputs(); notice('Settings applied; the running walk was preserved.');
+  } finally { applyingSettings=false; updateLocks(); }
+}));
+$('reload-settings').addEventListener('click',run(async()=>{
+  if(dirtyFields.size && !confirm('Discard unsaved lighting edits and reload the lamp’s saved values?')) return;
+  const settings=await api('settings'); dirtyFields.clear(); setForm(settings,false);
+  await refresh();
+  notice('Saved settings loaded. Nothing was changed on the lamp.');
+}));
+$('restart-walk').addEventListener('click', run(async () => {
+  if (!current?.walk || current.session.active || current.calibration.active || restartBusy) return;
+  restartBusy=true; $('restart-walk').disabled=true;
+  try {
+    const now = Date.now().toString(16).padStart(12, '0').slice(-12);
+    // A request nonce only; this browser randomness is never an acquisition sample.
+    const random = Math.floor(Math.random() * 0x1000000).toString(16).padStart(6, '0');
+    const sequence = (++restartRequestCounter).toString(16).padStart(6, '0').slice(-6);
+    const request_id = `${current.walk.boot_id}${now}${random}${sequence}`;
+    await change('walk/restart', { request_id });
+    notice('Walk explicitly restarted at the configured starting hue.');
+  } finally {
+    restartBusy=false;
+    updateLocks();
+  }
 }));
 $('trial').addEventListener('submit', run(async () => {
-  const data = Object.fromEntries(new FormData($('trial'))); data.samples = Number(data.samples); data.client_utc = new Date().toISOString();
+  const data = lockedStudyRequest ? {...lockedStudyRequest} :
+    Object.fromEntries(new FormData($('trial')));
+  if (!lockedStudyRequest) data.samples = Number(data.samples);
+  const mode=Number($('controls').elements.namedItem('mode').value);
+  if (mode===9) {
+    if (lockedStudyRequest) {
+      if (!data.color_outcome || data.samples!==data.color_outcome.blocks*data.color_outcome.words_per_block)
+        throw new Error('The locked study plan does not contain a matching fixed-color protocol.');
+    } else {
+      const blocks=Number($('color-blocks').value), words=Number($('color-words-per-block').value), total=blocks*words;
+      if (!Number.isInteger(blocks) || !Number.isInteger(words) || total<32 || total>4096)
+        throw new Error('Fixed color budget must be 32–4096 scheduled attempts.');
+      data.samples=total;
+      data.color_outcome={schema:'fixed-eight-way-color-v1',blocks,words_per_block:words,
+        target_index:Number($('color-target').value),palette_version:'open-mind-lamp-palette-v1',
+        mapping:'word-low-3-bits-v1',sidedness:$('color-sidedness').value};
+    }
+  } else if (data.color_outcome) throw new Error('Fixed color requests require visual mode 9.');
   await change('session/start', data); notice('Recording on the device. You may close this page.');
+  if (lockedStudyRequest) {
+    localStorage.setItem(`oml-study-slot-used:${lockedStudyRequest.study.study_id}:${lockedStudyRequest.study.allocation_id}`,'consumed');
+    lockedStudyRequest = null; $('study-request-file').value = ''; lockAssignmentFields(false);
+    $('study-request-state').textContent = 'Assigned request consumed for this session; the attempt remains in the host ledger.';
+  }
+}));
+$('study-request-file').addEventListener('change', run(async () => {
+  const file=$('study-request-file').files[0]; if (!file) return;
+  if (file.size>16384 || current?.session.active || current?.session.available)
+    throw new Error('Request too large or a saved/active trial must be handled first.');
+  const request=JSON.parse(await file.text());
+  const study=request.study;
+  const useKey=study ? `oml-study-slot-used:${study.study_id}:${study.allocation_id}` : '';
+  const requestKeys=['client_utc','condition','direction','protocol','samples','study',
+    ...(request?.color_outcome ? ['color_outcome'] : [])].sort();
+  const studyKeys=['allocation_id','allocation_sha256','plan_sha256','status','study_id'].sort();
+  const color=request?.color_outcome;
+  const colorKeys=['blocks','mapping','palette_version','schema','sidedness','target_index','words_per_block'].sort();
+  if (!request || Object.keys(request).sort().join('|')!==requestKeys.join('|') ||
+      !study || Object.keys(study).sort().join('|')!==studyKeys.join('|') ||
+      !['control','intention'].includes(request.condition) || !['high','low'].includes(request.direction) ||
+      typeof request.protocol!=='string' || !request.protocol.length || request.protocol.length>160 || !Number.isInteger(request.samples) ||
+      request.samples<32 || request.samples>4096 || !study ||
+      !['locked_pilot','locked_confirmatory'].includes(study.status) ||
+      !/^[0-9a-f]{64}$/.test(study.plan_sha256) || !/^[0-9a-f]{64}$/.test(study.allocation_sha256) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(study.study_id) ||
+      !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(study.allocation_id) ||
+      (color && (Object.keys(color).sort().join('|')!==colorKeys.join('|') ||
+        color.schema!=='fixed-eight-way-color-v1' || color.palette_version!=='open-mind-lamp-palette-v1' ||
+        color.mapping!=='word-low-3-bits-v1' || !Number.isInteger(color.blocks) ||
+        !Number.isInteger(color.words_per_block) || color.blocks<1 || color.words_per_block<1 ||
+        color.blocks*color.words_per_block!==request.samples || !Number.isInteger(color.target_index) ||
+        color.target_index<0 || color.target_index>7 || !['greater','less','two-sided'].includes(color.sidedness))) ||
+      localStorage.getItem(useKey)==='consumed')
+    throw new Error('Invalid study request. Generate one with the verified host study CLI.');
+  lockedStudyRequest=request;
+  for (const name of ['condition','direction','protocol','samples']) {
+    const element=$('trial').elements.namedItem(name); element.value=request[name]; element.disabled=true;
+  }
+  $('study-request-state').textContent=`Locked ${study.status} allocation ${study.allocation_id}${color?' · fixed-color outcome M='+color.blocks+', target='+color.target_index:''}; configure mode 9 for color scoring. Do not change the registered plan.`;
+  notice('Locked allocation request loaded. Full plan integrity is checked by the host bundle verifier.');
 }));
 $('stop').addEventListener('click', run(async () => { await change('session/stop', {}); notice('Trial stopped early and marked user_stopped.'); }));
 $('export').addEventListener('click', run(async () => {
@@ -162,6 +367,16 @@ $('clear').addEventListener('click', run(async () => {
   await change('session/clear', {}); notice('Saved trial cleared.');
 }));
 $('wifi').addEventListener('submit', run(async () => { await change('wifi', Object.fromEntries(new FormData($('wifi')))); $('wifi').reset(); notice('Wi-Fi saved. The private AP remains available.'); }));
+$('duo-config').addEventListener('submit', run(async () => {
+  const form=new FormData($('duo-config'));
+  const payload={role:form.get('role'),peer_mac:form.get('peer_mac'),link_key:form.get('link_key')};
+  await change('duo/config',payload);
+  $('duo-config').elements.namedItem('link_key').value='';
+  notice('Duo role and encrypted peer key saved on this board. Configure the other board with the reciprocal MAC and same key.');
+}));
+$('duo-unpair').addEventListener('click',run(async()=>{
+  await change('duo/unpair',{}); notice('Duo peer removed from this board; the other board must be unpaired separately.');
+}));
 $('recover').addEventListener('click', run(async () => { await change('wifi/recover', {}); notice('Home Wi-Fi forgotten.'); }));
 async function calibrate(action, observed) {
   if (calibrationBusy) return;
@@ -171,11 +386,12 @@ async function calibrate(action, observed) {
     const c = current?.calibration;
     const request = action === 'start' ? {} : { run_id: c.run_id, step: c.step, ...(observed ? { observed } : {}) };
     await change(`calibration/${action}`, request);
-    if (action === 'save') { setForm(await api('settings')); notice('User-confirmed channel ordering saved. Physical spectral color is not measured.'); }
+    if (action === 'save') { dirtyFields.delete('rgb_order'); setForm(await api('settings')); notice('User-confirmed channel ordering saved. Physical spectral color is not measured.'); }
     else notice('Calibration uses your physical observations; settings remain unchanged until Save.');
   } finally {
     calibrationBusy = false;
     if (current) showCalibration(current.calibration, current);
+    updateLocks();
   }
 }
 $('calibration-start').addEventListener('click', run(() => calibrate('start')));
@@ -183,10 +399,40 @@ $('calibration-match').addEventListener('click', run(() => calibrate('observe', 
 $('calibration-report').addEventListener('click', run(() => calibrate('observe', $('calibration-seen').value)));
 $('calibration-save').addEventListener('click', run(() => calibrate('save')));
 $('calibration-cancel').addEventListener('click', run(() => calibrate('cancel')));
-$('logout').addEventListener('click', () => { token = ''; ++epoch; sessionStorage.removeItem('oml-token'); $('login').hidden = false; current = null; $('orb').style.backgroundColor = 'transparent'; colorAge(); notice('Browser disconnected; lamp continues. Calibration times out if left active.'); });
-$('theme').addEventListener('click', () => { document.body.classList.toggle('light'); localStorage.setItem('oml-theme', document.body.classList.contains('light') ? 'light' : 'dark'); });
-document.body.classList.toggle('light', localStorage.getItem('oml-theme') === 'light');
-$('controls').addEventListener('input', updateOutputs); updateOutputs();
+$('logout').addEventListener('click', () => { token = ''; ++epoch; connected=false; sessionStorage.removeItem('oml-token'); $('login').hidden = false; current = null; $('orb').style.backgroundColor = 'transparent'; $('simple-orb').style.backgroundColor='transparent'; connection('Disconnected'); updateLocks(); colorAge(); notice('Browser disconnected; lamp continues. Calibration times out if left active.'); });
+$('theme').addEventListener('click', () => { document.body.classList.toggle('light'); remember('oml-theme', document.body.classList.contains('light') ? 'light' : 'dark'); });
+document.body.classList.toggle('light', preference('oml-theme','dark') === 'light');
+$('controls').addEventListener('input', event => { if(event.target.name) dirtyFields.add(event.target.name); updateOutputs(); });
+for(const view of ['simple','advanced']) $('view-'+view).addEventListener('click',()=>setInterface(view));
+$('lighting-help').addEventListener('click',()=>{
+  const show=document.body.classList.toggle('show-lighting-help');
+  $('lighting-help').setAttribute('aria-pressed',String(show));
+  $('lighting-help').textContent=show?'Hide explanations':'Show explanations';
+});
+for(const button of document.querySelectorAll('[data-open-advanced]')) button.addEventListener('click',()=>setInterface('advanced'));
+setInterface(preference('oml-view','simple')); updateLocks();
+document.addEventListener('focusin',event=>{
+  const editing=event.target.matches('input:not([type=range]):not([type=checkbox]),textarea');
+  if(editing) document.body.classList.add('editing');
+});
+document.addEventListener('focusout',()=>setTimeout(()=>document.body.classList.toggle('editing',document.activeElement.matches('input:not([type=range]):not([type=checkbox]),textarea')),300));
+window.visualViewport?.addEventListener('resize',()=>{
+  const viewport=window.visualViewport;
+  document.body.style.setProperty('--keyboard-space',`${Math.max(0,window.innerHeight-viewport.height)}px`);
+  const input=document.activeElement;
+  if(document.body.classList.contains('editing')) {
+    const bounds=input.getBoundingClientRect(), top=viewport.offsetTop+12, bottom=viewport.offsetTop+viewport.height-12;
+    if(bounds.bottom>bottom) window.scrollBy({top:bounds.bottom-bottom,behavior:'auto'});
+    else if(bounds.top<top) window.scrollBy({top:bounds.top-top,behavior:'auto'});
+  }
+});
+function updateColorBudget() {
+  const blocks=Number($('color-blocks').value), words=Number($('color-words-per-block').value);
+  const total=blocks*words;
+  $('color-budget').textContent=`Fixed budget: ${total} scheduled attempts (${blocks} × ${words} words)${total>4096?' · exceeds the on-device 4096-word cap':''}; scored choice word is reserved from decorative movement.`;
+}
+for (const id of ['color-blocks','color-words-per-block']) $(id).addEventListener('input',updateColorBudget);
+updateColorBudget();
 setInterval(colorAge, 500); // Local age display only; no additional API requests.
 (async () => { if (token) { try { await poll(); setForm(await api('settings')); } catch (e) { notice(e.message, true); } } })();
 // Single in-flight poll, including on a slow ESP32 or disconnected network.

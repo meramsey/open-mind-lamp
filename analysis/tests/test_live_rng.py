@@ -46,7 +46,9 @@ class LivePipelineTests(unittest.TestCase):
         for field, value in [('word', 0), ('net', -32), ('applied', False), ('healthy', False)]:
             snapshots = self.snapshots(); snapshots[0]['events'][1][field] = value
             with self.subTest(field=field), self.assertRaises(ValueError): live.verify(snapshots, True)
-        snapshots = self.snapshots(); snapshots[1]['events'][-1]['target_after'] += 1
+        snapshots = self.snapshots()
+        commit=next(event for event in reversed(snapshots[1]['events']) if event['kind']=='commit')
+        commit['target_after'] += 1
         with self.assertRaises(ValueError): live.verify(snapshots, True)
 
     def test_led_and_smoothing_tampering_detected(self):
@@ -67,11 +69,11 @@ class LivePipelineTests(unittest.TestCase):
         snapshots = self.snapshots(); snapshots[1]['rng']['rejected_reads'] += 1
         with self.assertRaises(ValueError): live.verify(snapshots, True)
 
-    def test_initial_partial_window_explicitly_skipped(self):
+    def test_checkpoint_replays_after_a_truncated_historical_prefix(self):
         snapshots = self.snapshots(); snapshots[0]['events'] = snapshots[0]['events'][2:]
         snapshots[0]['oldest_seq'] = 3
         result = live.verify(snapshots, True)
-        self.assertEqual(result['initial_partial_windows_skipped'], 1)
+        self.assertEqual(result['initial_partial_windows_skipped'], 0)
         self.assertEqual(result['complete_windows_checked'], 3)
 
     def test_override_modes_are_not_misreported_as_random_walk(self):

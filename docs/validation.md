@@ -1,101 +1,127 @@
-# Validation and release record
+# Validation status
 
-## Completed on the development host / initial deployment
+## Release verification
 
-- Official Waveshare schematic/demo inspected; matrix-specific constants
-  established before driver selection. Artifact hashes in third-party notices.
-- USB `303a:1001`, `/dev/ttyACM0`, read/write permission verified.
-- Read-only esptool probe: ESP32-S3 silicon v0.2, 4 MB flash, 2 MB embedded PSRAM,
-  40 MHz crystal, native USB Serial/JTAG.
-- Complete 4194304-byte existing-firmware backup saved privately in `backups/`,
-  with SHA-256; excluded from Git and release bundles.
-- Pinned ESP-IDF 6.1 installed through supported installer and firmware built.
-  No PSRAM required. 0.1.0 was approximately 881 KB; 0.2.0 remains within the same
-  application partition with approximately 71% free.
-- Native C++ invariants passed with UndefinedBehaviorSanitizer: hue wrapping,
-  frame-independent smoothing/targets, raw bit accounting, brightness cap,
-  deterministic repeatability and health-alarm behavior over 100000 words.
-- Eight Python analysis tests passed: exact combinatorial reference comparisons,
-  tails, count/timing/type integrity, early/interrupted/test-source eligibility,
-  truncated-file recovery, duplicate keys and control comparison.
-- Chromium and Firefox integration workflows passed at 390 px and 1280 px:
-  login, dashboard, theme, settings, experiment start/locking/stop, download,
-  clear and logout; no external requests or JS errors. Device API was mocked.
-- Shell scripts checked by ShellCheck. Local build and candidate packaging are
-  automated; SPDX inventory, upstream notices and artifact checksums are included.
-- Subsequent authorized 0.1.0 flash succeeded, write hashes were verified and boot
-  logs showed the application/AP/DHCP startup. The user reports a working dashboard
-  and a screen/LED color mismatch. Model is user-confirmed; PCB revision is
-  unmarked/unknown, not a confirmed numbered revision.
-- 0.2.0 host regressions additionally cover the production final RGB frame and
-  serializer, seven primary/secondary/white vectors, gamma/PWM/gains, RGB/GRB
-  driver bytes, sparse masks, transitions, failed transmission state, user-observed
-  workflow tokens/timeouts, legacy calibration migration and NVS save failures.
-  Host NVS/RMT doubles are used, not physical optical measurements.
-- Chromium/Firefox regressions feed actual C++-serialized frame fixtures into the
-  dashboard, check raw CSS RGB including breathing/off/failure states, confirm
-  the observation/save interaction and test delayed polling/mutation races.
-- The user subsequently flashed 0.2.0 and confirmed physical RGB/GRB calibration
-  successfully. That saved configuration is authoritative and is not recalibrated
-  or replaced by the entropy-verification work. PCB revision remains unknown.
-- 0.2.1 adds a native known-sequence test of the production hardware wrapper/walk/
-  smoothing/RMT/API chain, independent raw-window/frame replay and dashboard RNG
-  diagnostics coverage. It has not been flashed by this task; an actual bounded
-  hardware trace still requires authorized deployment and the procedure in
-  [rng-validation.md](rng-validation.md).
+Version **0.3.0** combines the stack-corrected firmware with the mobile-first
+Simple/Advanced dashboard, official manuals and host diagnostic workflows. The
+release is rebuilt from the merged, tagged source; it is not a renamed development
+image. Existing physical Solo validation used **0.3.0-dev.6**, which remains on the
+working lamp during release preparation. Neither board is operated by the release
+workflow. See [stack budget](stack-budget.md) and the physical coverage below.
 
-Host tests do not establish that the physical hardware has passed acceptance.
-For color checkpoint `96d9df0`, both GitHub workflows completed successfully:
-[firmware cross-build](https://github.com/meramsey/open-mind-lamp/actions/runs/38902666236)
-and [host/browser tests](https://github.com/meramsey/open-mind-lamp/actions/runs/38902666684).
-These validate code/build behavior, not the physical color observations.
+Local checks for the current source:
 
-## Required physical acceptance before a hardware-qualified release
+- `./tools/test.sh`: native UBSan and Python suites, including
+  the UBSan-instrumented production session-recovery fixture.
+- `./tools/test-web.sh`: Chromium, Firefox and WebKit desktop/mobile workflows,
+  including view preference, reconnect drafts, active-trial locks and cache behavior.
+- CMake 4.5.1 and 3.31.10 isolated configure/build/CTest runs.
+- Enclosure mesh/manifest validation, source-package round trips and 5 packaging tests.
+- ESP-IDF 6.1 firmware build, Python compilation, `node --check` and ShellCheck.
+- Documentation/heading links, rendered PDF bounds/metadata/TOCs, visual review,
+  reproducible manual builds and checked example CLI workflows.
+- Two clean firmware builds with ESP-IDF reproducible-build mode; source, partition,
+  image/ELF, package and downloaded-asset SHA-256 validation.
 
-1. Photograph model/revision/chip markings. Confirm physical board is the documented
-   Waveshare ESP32-S3-Matrix; record revision or explicitly record unmarked.
-2. Run `./tools/flash.sh`, review detected identity, retain backup and explicitly
-   confirm overwriting the target. Initial 0.1.0 deployment is complete; deployment
-   of subsequent updates needs fresh explicit authorization.
-3. Monitor boot. Check AP credentials unique and repeatable across reboot, entropy
-   readiness, RMT initialization, storage state and stable heap. Initialize storage
-   explicitly only if previous partition contents prevent first mount.
-4. Physical calibration was reported successful by the user on 0.2.0; retain it.
-   For a different physical board or an explicitly requested recalibration, run
-   the guided 2%-PWM primary identification and seven-color verification pass
-   described in [color-calibration.md](color-calibration.md); explicitly save only
-   after observing red/green/blue/white/yellow/cyan/magenta physically matching.
-   Verify all 64 chain indices/orientation; record any difference from official demo.
-5. Measure input current/voltage and board temperature at default and intended
-   maximum operating brightness, including white, with radio active and final
-   diffuser/enclosure. Choose final operating limit based on those observations.
-6. Join AP using physical Android Chrome and Firefox without Internet; verify
-   onboarding, controls, export and standalone behavior after closing the browser.
-   Check desktop browsers on intended OSs; host tests cover Linux engines only.
-7. Configure home Wi-Fi, observe LAN IP/mDNS, remove router power, and verify AP
-   recovery. Test five-second BOOT runtime recovery without reflashing.
-8. Record a fixed-N trial, compare export's raw counts with the analyzer, reboot
-   and export retained data. Confirm settings restore and no trial autostarts.
-9. Interrupt power during a sacrificial trial. Confirm missing/partial footer is
-   reported, prior data is preserved and new trials require explicit clear. Test
-   full 4096-word retention, repeated session cleanup and storage failure behavior.
-10. Observe 24-hour standalone stability/heap and sampling jitter under API load.
-    Capture hardware RNG samples for independent diagnostics. Document RF/power/
-    environmental conditions; passing tests is not proof of unpredictability.
+Exact release test counts and results are recorded in `validation-summary.md` and
+`build-manifest.json` among the release assets. Enclosure meshes/packages are
+revalidated without changing the existing geometry or package bytes. Every firmware
+build rejects excessive optimized target stack use; native UBSan alone is not a
+target stack budget or physical certification.
 
-These checks require physical observation and permission to overwrite the attached
-board. Their results cannot be inferred from a successful compile or USB chip ID.
+The final revision's GitHub push and pull-request checks cover firmware,
+host/browser tests and enclosure package validation.
 
-## Reproducing host verification
+The firmware image is built from the committed source. Its source commit, SDK and
+application digest belong in the accompanying build manifest. Local build artifacts
+are not automatically published or deployed.
 
-```bash
-./tools/setup.sh --skip-system  # after system packages are present
-./tools/test.sh
-./tools/test-web.sh
-./tools/build.sh
-./tools/release.sh
-```
+### Legacy recovery preservation
 
-Release bundles are explicitly labeled hardware-validation candidates until the
-physical record is completed. No remote repository, tag or published release is
-created automatically.
+The schema-1 reader no longer requires schema-2-only footer timestamps. Recovery
+retains the original completion reason, ID, sample count, planned count and one-bit
+total. It validates bounded NDJSON lines, sample indices/words and footer totals;
+incomplete/corrupt files remain available for raw export without rewriting them.
+Only schema 2 receives a committed-finalization export marker. Legacy timestamps
+and provenance are not synthesized. A private legacy recording also passed local
+production-path recovery and byte-identical export validation; no private device
+recording, flash backup or credentials are included in repository tests/artifacts.
+
+This change adds no migration or NVS/session writes. The existing Wi-Fi startup
+path can recommit equivalent credentials when the application boots; this is not
+a new migration or a claim of byte-immutable NVS during normal device operation.
+
+## Review integration regressions
+
+The five supplied 89a5e9 findings were reproduced against a detached, unchanged
+baseline. Production-path regressions cover:
+
+| Finding | Correction and regression path |
+|---|---|
+| R1 | `/api/status` and `/api/duo` share one lock-owning dispatcher; a bounded host semaphore double checks active-trial responses and main-loop acquisition/render/record progress. |
+| R2 | Duo v2 uses a boot-global sequence and per-session epoch; a host transport double covers lost boundary frames, queue overflow, delayed old frames, retries, boot changes and mid-session join. |
+| R3 | Offline display replay reconciles checkpoint/snapshot ranges, event records, gaps, boot boundaries and terminal cursors; deletions and contradictory end records fail. |
+| R4 | Standalone color audits distinguish score computability and declared status from verified-bundle/inferential eligibility; synthetic/pilot bundle analysis remains ineligible. |
+| R5 | `api-request` retries reuse exact existing bytes/timestamp/hash; tests cover crash-before-ledger recovery, duplicate retry, changed request/allocation and missing issued file. |
+
+## Physical status
+
+- Solo was printed, provisionally assembled and powered by the user. Final screws,
+  measured fit and cable clearance remain outstanding.
+- Saved channel order/gains were confirmed after the 0.2.0 deployment and remain
+  authoritative. Do not recalibrate unless the physical board is changed or the
+  operator requests it.
+- Duo's second board is unassembled. Software pairing and role handling have host
+  coverage; physical RF, shared-power and display tests remain to be done.
+- Current/temperature measurements, final optical observations and independent
+  confirmatory-study replication have not been recorded.
+
+Solo dev.6 testing verified startup, existing Wi-Fi/calibration, exact retained
+legacy-record export and modes 1/7/8 with advancing RNG/LED counters. A 68-second
+mode check and 93-second quiet check had unchanged boot identity. Observed minimum
+free stack was 6,600 main / 4,772 HTTP bytes. Early host USB reconnects had an
+unresolved cause; no recurring stack panic was captured. These observations do not
+replace optical, thermal, power or long-duration USB qualification. The new release
+dashboard has automated phone-sized Chromium/WebKit coverage, not physical Android/
+iPhone onboarding qualification.
+
+## Physical acceptance sequence
+
+For physical palette acceptance, additionally verify initial white, all eight colors,
+four-stage activation/retreat, clockwise/counterclockwise wraparound and a direct
+leap's capped white command. Use the recorded deviation and history to distinguish
+logical transitions from the smoothed physical output. Confirm changes in frame
+rate do not change sampled transitions. Verify target, thresholds and calibration
+persist after reboot, and run/export/replay a session in each palette mode.
+Measure current/temperature during white flashes at the intended brightness and
+gain settings. Deterministic test streams are host-only; do not inject them into
+production acquisition. Rare transitions may require extended physical observation.
+
+Run this sequence only after the operator separately authorizes deployment and
+physical access. Preserve existing settings, calibration, trials and backups.
+
+1. Record the board/chip markings and PCB revision as marked or `unmarked`. Keep a
+   verified private flash backup; do not overwrite the existing backup.
+2. Deploy the version-matched firmware/UI, then verify AP startup, browser access,
+   AP+STA operation, RF-ready status and recovery after the home router disconnects.
+   Do not forget saved Wi-Fi just to force a recovery test.
+3. Record a full 4096-word session and verify raw counts, health counters and the
+   committed export. Reboot and export it again. Check that no session autostarts.
+4. On a separate operator-created test session, exercise an acquisition fault and
+   verify the fault remains in the export after recovery. Test interrupted power
+   only with a dedicated sacrificial trial; keep all existing records untouched.
+5. Verify physical RGB/GRB ordering with the guided 2%-PWM observations. Record
+   current and board temperature at intended brightness, including white, with the
+   radio active and final diffuser/enclosure installed. Keep all vents open.
+6. Complete Solo screw, board-pressure, shade-joint and actual cable-clearance
+   checks. Record the supply, cable and viewing conditions in the apparatus manifest.
+7. Assemble Duo only after Solo checks. Configure reciprocal STA MAC addresses,
+   the same private v2 link key, and opposite Measurement/Light and Details/Display
+   roles. Check shared Wi-Fi channel coexistence, loss/stale indication, reconnect,
+   duplicate/out-of-order rejection and shared USB-supply current/temperature.
+   Confirm only the Measurement/Light board acquires session words.
+8. Test desktop and Android browser access on the lamp AP, export a trial, and
+   verify the offline audit before any operator-authorized clear.
+
+Record measured fit, optical output, current, temperature and RF conditions in the
+[apparatus manifest](../hardware/enclosures/apparatus_manifest.json).

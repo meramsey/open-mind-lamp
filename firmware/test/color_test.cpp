@@ -1,4 +1,5 @@
 #include "lighting/color.hpp"
+#include "lighting/color_modes.hpp"
 #include "lighting/calibration.hpp"
 #include "lighting/matrix.hpp"
 #include "api/color_json.hpp"
@@ -28,6 +29,31 @@ int main() {
     s.gain_red=std::numeric_limits<double>::quiet_NaN(); assert(!valid(s)); s=Settings{};
     expect_rgb(driver_rgb({3,5,7},false),3,5,7); expect_rgb(driver_rgb({3,5,7},true),5,3,7);
     expect_rgb(wire_bytes({3,5,7},false),5,3,7); expect_rgb(wire_bytes({3,5,7},true),3,5,7);
+
+    // Exercise the same production mode-to-frame dispatcher used by app_main().
+    Matrix palette_matrix; palette_matrix.init(); RenderedColor palette_state;
+    ColorModes fixed_color; fixed_color.reset(Mode::ColorOutcome); fixed_color.choose_color(0);
+    s=Settings{}; s.mode=Mode::ColorOutcome; s.brightness=.125; s.saturation=1;
+    auto selected=color_mode_frame(s,fixed_color,180,0,0,0,false);
+    assert(selected.mode==Mode::ColorOutcome && selected.logical_hue==0);
+    expect_rgb(selected.commanded_rgb,32,17,17); assert(palette_matrix.show(selected));
+    palette_state.transmitted(selected,10000,true);
+    cJSON* selected_json=color_json(palette_state,10000);
+    const auto* selected_rgb=cJSON_GetObjectItemCaseSensitive(selected_json,"commanded_rgb");
+    assert(cJSON_GetArrayItem(selected_rgb,0)->valueint==32);
+    assert(cJSON_GetArrayItem(selected_rgb,1)->valueint==17);
+    assert(cJSON_GetArrayItem(selected_rgb,2)->valueint==17);
+    cJSON_Delete(selected_json);
+    ColorModes white_mode; white_mode.reset(Mode::WhiteToColor);
+    for(unsigned i=0;i<16;++i) white_mode.sample(0x000fffff);
+    white_mode.sample(0);
+    s.mode=Mode::WhiteToColor; s.smoothing_ms=0;
+    auto white_selected=color_mode_frame(s,white_mode,180,0,0,0,false);
+    assert(white_selected.logical_hue==0 && white_selected.saturation==.25);
+    ColorModes rainbow_mode; rainbow_mode.reset(Mode::Rainbow); rainbow_mode.sample(4);
+    s.mode=Mode::Rainbow; s.smoothing_ms=0;
+    auto rainbow_selected=color_mode_frame(s,rainbow_mode,180,0,0,0,false);
+    assert(rainbow_selected.logical_hue==180 && rainbow_selected.saturation==1);
 
     Matrix matrix; matrix.init(); RenderedColor state;
     for(bool order:{false,true}) {
@@ -118,5 +144,19 @@ int main() {
     char wifi[64]; assert(read_secret("wifi_v1",wifi,sizeof(wifi))); assert(!std::strcmp(wifi,"private-network-unchanged"));
     auto before=restored; cJSON* bad=cJSON_Parse("{\"gain_red\":0.9,\"gain_green\":8}");
     assert(!patch_settings(bad,restored) && restored.gain_red==before.gain_red); cJSON_Delete(bad);
+    assert(legacy.palette_stage_net==48 && legacy.palette_window_words==16);
+    cJSON* palette_patch=cJSON_Parse("{\"palette_window_words\":32,\"palette_stage_net\":64,\"palette_target\":6,\"mode\":7}");
+    assert(patch_settings(palette_patch,restored)); cJSON_Delete(palette_patch);
+    assert(save_settings(restored)); const auto saved_palette=load_settings();
+    assert(saved_palette.palette_target==6 && saved_palette.palette_stage_net==64);
+    assert(saved_palette.gain_red==.8 && saved_palette.rgb_order && saved_palette.channel_order_confirmed);
+    Walk preserved; preserved.reset(123); preserved.sample(0x000fffff);
+    const auto applied=apply_settings_preserving_walk(preserved,before,saved_palette,true);
+    assert(applied.applied && !applied.committed_pending && preserved.target()==123 && preserved.pending_samples()==1);
+    assert(palette_changed(before,saved_palette));
+    auto brightness_only=saved_palette; brightness_only.brightness=.03;
+    assert(!palette_changed(saved_palette,brightness_only));
+    bad=cJSON_Parse("{\"palette_stage_net\":97}");
+    assert(!patch_settings(bad,restored) && restored.palette_stage_net==64); cJSON_Delete(bad);
     std::puts("Color pipeline, RMT mapping, frame/API snapshot, calibration state machine, and NVS persistence passed");
 }

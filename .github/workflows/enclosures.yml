@@ -1,0 +1,48 @@
+name: Enclosure validation and candidate packages
+on:
+  pull_request:
+    paths:
+      - 'hardware/enclosures/**'
+      - 'hardware/README.md'
+      - '.github/workflows/enclosures.yml'
+  push:
+    paths:
+      - 'hardware/enclosures/**'
+      - 'hardware/README.md'
+      - '.github/workflows/enclosures.yml'
+  workflow_dispatch:
+    inputs:
+      regenerate_cad:
+        description: Regenerate CAD into a separate candidate directory
+        type: boolean
+        default: false
+jobs:
+  validate-and-package:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - run: python -m pip install -r hardware/enclosures/source/requirements-validation.lock.txt
+      - run: python hardware/enclosures/source/verify_meshes.py --root hardware/enclosures
+      - run: python hardware/enclosures/source/package_deliverables.py --root hardware/enclosures --output release/enclosures
+      - uses: actions/upload-artifact@v4
+        with:
+          name: enclosure-candidate-packages
+          path: release/enclosures/*.zip
+          if-no-files-found: error
+  regenerate-cad:
+    if: github.event_name == 'workflow_dispatch' && inputs.regenerate_cad
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - run: python -m pip install -r hardware/enclosures/source/requirements.lock.txt
+      - run: python hardware/enclosures/source/build_enclosures.py --output "$RUNNER_TEMP/cad-candidate"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: enclosure-cad-regeneration-candidate
+          path: ${{ runner.temp }}/cad-candidate

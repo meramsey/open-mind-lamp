@@ -15,7 +15,8 @@
    if a real trial is active → **healthy words only** → `Walk::sample()`.
 4. `Walk::sample()`: `net = 2*popcount(word)-32`, added to the current accumulator.
    `Walk::commit()` alone changes the target to `wrap(before+sensitivity*net)`.
-   Empty/zero-net windows do not move the target. A settings/trial reset is explicit.
+   Empty/zero-net windows do not move the target. Ordinary settings changes preserve
+   the walk; only explicit restart, boot, or trial initialization resets it.
 5. `Walk::render()`: shortest-path exponential smoothing toward that target using
    elapsed frame time. It returns the actual before/target/dt/tau/after inputs.
 6. `color_frame()` selects the active mode, HSV, one gamma transform, brightness,
@@ -31,7 +32,7 @@ the signed hue displacement. Rendered hue may continue settling after a zero-net
 window because an earlier target was different. Positive hue movement is called
 clockwise here (red → yellow → green); this is a hue-wheel convention.
 
-## Physical entropy contract and remaining assumptions
+## RNG operating profile
 
 [Espressif's ESP32-S3 RNG contract](https://docs.espressif.com/projects/esp-idf/en/v6.1/esp32s3/api-reference/system/random.html)
 requires an active RF entropy source or explicitly enabled SAR entropy. This
@@ -48,34 +49,17 @@ HTTP polls is not silently treated as uninterrupted readiness. AP/STA/no-client
 operation and station recovery use the same profile; recovery does not stop AP,
 change Wi-Fi mode/PS, or enable SAR concurrently with RF.
 
-These checks establish software configuration/causality **under the SDK/hardware
-contract**, not an independent physical entropy measurement. Assumptions still
-include correct RF/ADC hardware, SDK guarantees during radio channel changes and
-retries, and event/readback timing. Software cannot prove that every internal noise
-sample is fresh, observe RF internals continuously, measure optical output, or
-prove unpredictability from a finite sample. Basic RNG health tests detect only
-gross failures. Actual AP/STA/recovery captures with the new instrumentation have
-not been run without authorized deployment. No time-driven hue-cycle defect was
-found; prior readiness monitoring and absence of raw-window evidence were gaps.
+The software path follows the ESP-IDF 6.1 RF entropy contract. Source entropy,
+radio-channel effects and optical output require physical measurements; the
+continuous health monitor detects gross failures only. AP/STA/recovery captures
+with the current instrumentation remain in the validation checklist.
 
 ## Short live procedure (no diagnostic settings writes)
 
-1. After **explicitly authorizing** deployment, run the ordinary flash workflow.
-   It creates a new backup and preserves the unchanged NVS/session partitions:
-
-   ```bash
-   cd /home/mike/Documents/dev/open-mind-lamp
-   ./tools/test.sh
-   ./tools/test-web.sh
-   ./tools/build.sh
-   OML_PORT=/dev/ttyACM0 ./tools/flash.sh
-   ./tools/monitor.sh
-   ```
-
-   Verify firmware **0.2.1**. No flash/erase, credential reset, calibration reset,
-   trial clear or factory-backup overwrite is performed by the development task.
-   Your user-confirmed 0.2.0 RGB/GRB/gain settings remain authoritative.
-2. Join the lamp AP (this board: `OpenMindLamp-408C15`), open http://192.168.4.1,
+1. After separate deployment authorization, follow the backup/flash procedure in
+   [getting-started.md](getting-started.md). Verify firmware **0.3.0** and
+   retain saved Wi-Fi, calibration, trials and backups.
+2. Join the lamp AP, open http://192.168.4.1,
    and inspect **Live RNG → LED diagnostics**. Stop any active trial/calibration;
    **do not clear saved trials**. Use **Random Walk (mode 1)**, LEDs on, positive
    saturation/sensitivity, conservative brightness (e.g. 0.04), and preferably
@@ -87,6 +71,9 @@ found; prior readiness monitoring and absence of raw-window evidence were gaps.
    ```bash
    python3 analysis/src/verify_live_rng.py --seconds 15 --output /tmp/oml-rng-ap.json
    python3 analysis/src/verify_live_rng.py --offline /tmp/oml-rng-ap.json
+   python3 tools/collect_trace.py --seconds 15 --interval .2 \
+     --output /tmp/oml-display-trace.ndjson
+   python3 analysis/src/replay_display_trace.py /tmp/oml-display-trace.ndjson
    ```
 
 4. PASS requires gap-free successful samples and at least two complete windows
@@ -104,18 +91,25 @@ found; prior readiness monitoring and absence of raw-window evidence were gaps.
    merely to test: those intentionally clear saved STA credentials. Source audit
    covers that recovery path; an explicit physical recovery test is separate.
 
-Capture bounds are 5–120 seconds (plus one outstanding HTTP timeout), a maximum
-64 KiB response and a fixed 128-event device ring (~8 KiB). New settings drop old
-trace history, not stored trials. If the ring overwrites unread events, retry at
-`--interval 0.1` or with lower sample rate chosen explicitly; gaps are never waved
-through as a proof. A slow 60-second accumulation setting needs a shorter interval
-chosen explicitly to fit two windows within the bounded capture. A capture file is
-created exclusively (owner-only); choose a new filename rather than overwriting.
+The live Walk verifier bounds captures to 5–120 seconds and polls at most every
+0.5 s. The separate full display collector polls at 0.05–0.5 s and saves one event
+per accepted/rejected acquisition, commit, settings/reset and actual frame/RMT
+result. The device's fixed 64-event RAM ring is deliberately short (about 1.2 s
+at the default sample/frame rates). A collector starts with an atomic state
+checkpoint; any later overwritten event produces a gap record and makes exact
+replay fail closed. Output files are created exclusively and owner-only.
 
-The trace endpoint `/api/rng/trace?after=N` is authenticated/read-only. It copies
-the ring under the mutex, then streams JSON outside it. There is no per-frame event
-log, extra measurement RNG read, serial spam, flash trace or diagnostic injection
-endpoint. Capture traffic may add timing jitter; actual counts/timestamps are used.
+The authenticated `/api/rng/trace?after=N` GET is read-only: it copies the bounded
+ring/checkpoint under the mutex, then streams JSON outside it. It performs no RNG
+reads, writes no flash and injects no diagnostic data. `tools/collect_trace.py`
+uses the same API with incremental sequence cursors and records disconnects and
+gaps; `analysis/src/replay_display_trace.py` independently recomputes raw-word
+membership, continuous health, commits, smoothing, palette state, HSV/gamma/gain,
+wire bytes, masks and transmission outcomes. It reproduces software commands,
+not light output. Capture traffic may add timing jitter, which is preserved as
+actual event times and render deltas.
+
+Use the same firmware/UI version during capture.
 
 ## Modes and deterministic tests
 

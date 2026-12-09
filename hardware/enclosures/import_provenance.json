@@ -1,0 +1,12 @@
+{
+  "source_archive": "Open_Mind_Lamp_Enclosures_v1.zip",
+  "source_archive_sha256": "12b09765900788388996ddc5c672c3341c938bce7fcc690c8b8e85801de97bee",
+  "source_archive_bytes": 21903573,
+  "archive_members": 66,
+  "verified_internal_files": 65,
+  "original_geometry_files": {"stl": 23, "step": 25},
+  "geometry_policy": "Imported STL and STEP bytes are unchanged from the verified archive. imported_SHA256SUMS.txt records the original non-checksum member hashes.",
+  "physical_status": "Partial user report: shade, lamp carrier, and keeper have been printed for Solo. Full enclosure fit, electronics, current, thermal, and calibrated optical validation are pending. Duo is not assembled.",
+  "design_version": "1.0-fit-prototype",
+  "firmware_version": "0.2.1"
+}

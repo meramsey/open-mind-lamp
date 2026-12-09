@@ -1,0 +1,47 @@
+{
+  "schema": "open-mind-lamp-apparatus-v1",
+  "hardware_design": {
+    "id": "1.0-fit-prototype",
+    "manifest": "manifest.json",
+    "physical_status": "physical_status.json"
+  },
+  "firmware": {
+    "version_reported_in_prior_diagnostics": "0.2.1",
+    "release_source_commit": "a2c9ea045008c26dc09ad6688ef6df935b23c25d",
+    "currently_running_firmware_identity": "not freshly read from device; do not infer from PR contents"
+  },
+  "boards": {
+    "configured_lamp": "Solo",
+    "configured_board_count": 1,
+    "board_model": "Waveshare ESP32-S3-Matrix",
+    "pcb_revision": "unmarked; not inferable from chip revision",
+    "second_owned_board": "not assembled as Duo; no telemetry pairing is implied"
+  },
+  "reported_walk_settings_from_prior_read_only_observation": {
+    "sensitivity_degrees_per_net_bit": 0.2,
+    "smoothing_ms": 15000,
+    "starting_hue_degrees": 180,
+    "sample_hz": 20,
+    "accumulation_ms": 1000,
+    "frame_hz": 30,
+    "saturation": 1,
+    "brightness": 0.125,
+    "channel_gains": {"red": 1, "green": 1, "blue": 1},
+    "saved_channel_order": "preserved on device; value not independently re-read",
+    "observation_note": "Two status screenshots showed an advancing walk and red command; these are not optical measurements or a full-history reconstruction."
+  },
+  "enclosure_and_materials": {
+    "shade_material_reported": "frosted white PETG",
+    "shade_wall_or_selected_thickness": "not re-measured from physical part",
+    "mixing_baffle_installation": "not independently reported in the current assembly status",
+    "printer_reported": "Bambu P1S, 0.4 mm nozzle",
+    "body_material_profile": "not recorded"
+  },
+  "power_and_viewing": {
+    "lead_count_in_current_solo": 1,
+    "actual_supply_model_and_shared_supply_configuration": "not recorded",
+    "external_adapter_location": "must remain outside the enclosure",
+    "viewing_distance_lighting_and_ambient_conditions": "not recorded"
+  },
+  "evidence_boundary": "This is an apparatus record with explicit unknowns, not electrical, thermal, optical, mechanical, RNG-source or scientific qualification. Update only from a new user report or direct authorized read-only observation."
+}

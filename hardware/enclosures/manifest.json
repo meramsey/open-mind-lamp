@@ -1,0 +1,660 @@
+{
+  "name": "Open Mind Lamp - Solo and Duo",
+  "version": "1.0-fit-prototype",
+  "units": "mm",
+  "cadquery": "2.7.0",
+  "parts": {
+    "lamp_board_carrier": {
+      "file": "stl/common/lamp_board_carrier.stl",
+      "material": "opaque",
+      "note": "Small first-print PCB fit check; 26mm pocket; bare PCB only.",
+      "size_mm": [
+        48.0,
+        36.0,
+        12.6
+      ],
+      "cad_volume_mm3": 6030.9,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "board_keeper": {
+      "file": "stl/common/board_keeper.stl",
+      "material": "opaque",
+      "note": "One per board. Narrow perimeter contact; do not force or bend PCB.",
+      "size_mm": [
+        48.0,
+        30.8,
+        1.6
+      ],
+      "cad_volume_mm3": 1324.09,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "opal_shade_1p2mm": {
+      "file": "stl/common/opal_shade_1p2mm.stl",
+      "material": "neutral_white",
+      "note": "Recommended shade. Open rim down; standard mode, not vase.",
+      "size_mm": [
+        98.0,
+        98.0,
+        107.0
+      ],
+      "cad_volume_mm3": 32350.36,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "opal_shade_0p8mm_alternative": {
+      "file": "stl/common/opal_shade_0p8mm_alternative.stl",
+      "material": "neutral_white",
+      "note": "Alternative, not an extra part. Thinner optical shell, identical collar fit.",
+      "size_mm": [
+        98.0,
+        98.0,
+        107.0
+      ],
+      "cad_volume_mm3": 22823.04,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "mixing_baffle": {
+      "file": "stl/common/mixing_baffle.stl",
+      "material": "neutral_white",
+      "note": "Print flat disc down; flip for assembly. Keeps a direct top view off LEDs.",
+      "size_mm": [
+        68.0,
+        68.0,
+        19.2
+      ],
+      "cad_volume_mm3": 5082.82,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "foot_pad_print_four": {
+      "file": "stl/common/foot_pad_print_four.stl",
+      "material": "opaque_or_TPU",
+      "note": "Four per enclosure, attached with double-sided tape; rubber feet also work.",
+      "size_mm": [
+        12.0,
+        12.0,
+        3.2
+      ],
+      "cad_volume_mm3": 436.08,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "solo_base": {
+      "file": "stl/solo/solo_base.stl",
+      "material": "opaque",
+      "note": "Open top up; floor down. Captive M3 nuts inserted from top/underside as documented.",
+      "size_mm": [
+        112.0,
+        112.0,
+        34.0
+      ],
+      "cad_volume_mm3": 83880.21,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "solo_top_deck": {
+      "file": "stl/solo/solo_top_deck.stl",
+      "material": "opaque",
+      "note": "Flat face down; shade collar up.",
+      "size_mm": [
+        112.0,
+        112.0,
+        9.4
+      ],
+      "cad_volume_mm3": 22688.96,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "solo_usb_gate": {
+      "file": "stl/solo/solo_usb_gate.stl",
+      "material": "opaque",
+      "note": "Print flat. Slide down into rear rails after routing cable.",
+      "size_mm": [
+        42.0,
+        28.9,
+        2.4
+      ],
+      "cad_volume_mm3": 2731.71,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_base": {
+      "file": "stl/duo/duo_base.stl",
+      "material": "opaque",
+      "note": "Open top up; two internal cable channels and lower display plug bay.",
+      "size_mm": [
+        132.0,
+        124.0,
+        76.0
+      ],
+      "cad_volume_mm3": 200600.78,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_top_deck": {
+      "file": "stl/duo/duo_top_deck.stl",
+      "material": "opaque",
+      "note": "Flat face down; shade collar up.",
+      "size_mm": [
+        132.0,
+        124.0,
+        9.4
+      ],
+      "cad_volume_mm3": 37710.1,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_usb_gate": {
+      "file": "stl/duo/duo_usb_gate.stl",
+      "material": "opaque",
+      "note": "Print flat; two cable-only openings, shared removable rear gate.",
+      "size_mm": [
+        42.0,
+        70.9,
+        2.4
+      ],
+      "cad_volume_mm3": 6836.96,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_lamp_shelf": {
+      "file": "stl/duo/duo_lamp_shelf.stl",
+      "material": "opaque",
+      "note": "Carrier shelf at z43; open holes allow convection and cable access.",
+      "size_mm": [
+        104.0,
+        74.0,
+        4.8
+      ],
+      "cad_volume_mm3": 33458.24,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_display_panel": {
+      "file": "stl/duo/duo_display_panel.stl",
+      "material": "opaque",
+      "note": "Front face down. USB on display board faces DOWN when installed.",
+      "size_mm": [
+        64.0,
+        62.0,
+        7.4
+      ],
+      "cad_volume_mm3": 9943.27,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_display_bezel": {
+      "file": "stl/duo/duo_display_bezel.stl",
+      "material": "opaque",
+      "note": "Flat front face down; rear pocket up. Tape outer blank rim to panel, trapping window.",
+      "size_mm": [
+        38.0,
+        38.0,
+        2.4
+      ],
+      "cad_volume_mm3": 1042.3,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_display_window_0p6mm": {
+      "file": "stl/duo/duo_display_window_0p6mm.stl",
+      "material": "neutral_white",
+      "note": "Optional; 0.6mm insert held behind separate bezel. No adhesive over lit pixels.",
+      "size_mm": [
+        32.0,
+        32.0,
+        0.6
+      ],
+      "cad_volume_mm3": 613.39,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "duo_display_window_0p4mm_alternative": {
+      "file": "stl/duo/duo_display_window_0p4mm_alternative.stl",
+      "material": "neutral_white",
+      "note": "Alternative window if 0.6mm is too dim or blurs pixels.",
+      "size_mm": [
+        32.0,
+        32.0,
+        0.4
+      ],
+      "cad_volume_mm3": 408.93,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "shade_socket_test": {
+      "file": "stl/fit_tests/shade_socket_test.stl",
+      "material": "opaque",
+      "note": "Male collar fit test; pair with short shade ring.",
+      "size_mm": [
+        96.0,
+        96.0,
+        7.2
+      ],
+      "cad_volume_mm3": 5353.27,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "shade_ring_test": {
+      "file": "stl/fit_tests/shade_ring_test.stl",
+      "material": "neutral_white",
+      "note": "Female ring at actual diameter, not a miniature.",
+      "size_mm": [
+        93.2,
+        93.2,
+        7.0
+      ],
+      "cad_volume_mm3": 2427.82,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "usb_route_test": {
+      "file": "stl/fit_tests/usb_route_test.stl",
+      "material": "opaque",
+      "note": "40x30 bay footprint; 20mm wall; tests jacket slot, not universal plug fit.",
+      "size_mm": [
+        46.0,
+        36.0,
+        20.0
+      ],
+      "cad_volume_mm3": 2525.0,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "diffusion_tile_0p8mm": {
+      "file": "stl/fit_tests/diffusion_tile_0p8mm.stl",
+      "material": "neutral_white",
+      "note": "Hold away from bare LEDs to compare filament diffusion.",
+      "size_mm": [
+        30.0,
+        30.0,
+        0.8
+      ],
+      "cad_volume_mm3": 717.25,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "diffusion_tile_1p2mm": {
+      "file": "stl/fit_tests/diffusion_tile_1p2mm.stl",
+      "material": "neutral_white",
+      "note": "Hold away from bare LEDs to compare filament diffusion.",
+      "size_mm": [
+        30.0,
+        30.0,
+        1.2
+      ],
+      "cad_volume_mm3": 1075.88,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    },
+    "diffusion_tile_1p6mm": {
+      "file": "stl/fit_tests/diffusion_tile_1p6mm.stl",
+      "material": "neutral_white",
+      "note": "Hold away from bare LEDs to compare filament diffusion.",
+      "size_mm": [
+        30.0,
+        30.0,
+        1.6
+      ],
+      "cad_volume_mm3": 1434.51,
+      "z_min_mm": 0.0,
+      "valid_solid": true,
+      "solids": 1
+    }
+  },
+  "step_files": [
+    "step/lamp_board_carrier.step",
+    "step/board_keeper.step",
+    "step/opal_shade_1p2mm.step",
+    "step/opal_shade_0p8mm_alternative.step",
+    "step/mixing_baffle.step",
+    "step/foot_pad_print_four.step",
+    "step/solo_base.step",
+    "step/solo_top_deck.step",
+    "step/solo_usb_gate.step",
+    "step/duo_base.step",
+    "step/duo_top_deck.step",
+    "step/duo_usb_gate.step",
+    "step/duo_lamp_shelf.step",
+    "step/duo_display_panel.step",
+    "step/duo_display_bezel.step",
+    "step/duo_display_window_0p6mm.step",
+    "step/duo_display_window_0p4mm_alternative.step",
+    "step/shade_socket_test.step",
+    "step/shade_ring_test.step",
+    "step/usb_route_test.step",
+    "step/diffusion_tile_0p8mm.step",
+    "step/diffusion_tile_1p2mm.step",
+    "step/diffusion_tile_1p6mm.step",
+    "step/solo_assembly.step",
+    "step/duo_assembly.step"
+  ],
+  "assemblies": {
+    "solo": [
+      {
+        "part": "solo_base",
+        "xyz": [
+          0,
+          0,
+          0
+        ],
+        "rx": 0
+      },
+      {
+        "part": "solo_top_deck",
+        "xyz": [
+          0,
+          0,
+          34.0
+        ],
+        "rx": 0
+      },
+      {
+        "part": "lamp_board_carrier",
+        "xyz": [
+          0,
+          -5,
+          4.8
+        ],
+        "rx": 0
+      },
+      {
+        "part": "board_keeper",
+        "xyz": [
+          0,
+          -5,
+          17.4
+        ],
+        "rx": 0
+      },
+      {
+        "part": "solo_usb_gate",
+        "xyz": [
+          0,
+          54.7,
+          4.95
+        ],
+        "rx": 90
+      },
+      {
+        "part": "opal_shade_1p2mm",
+        "xyz": [
+          0,
+          0,
+          36.4
+        ],
+        "rx": 0
+      },
+      {
+        "part": "mixing_baffle",
+        "xyz": [
+          0,
+          0,
+          52.599999999999994
+        ],
+        "rx": 180
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          -32,
+          -32,
+          -3.2
+        ],
+        "rx": 0
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          -32,
+          32,
+          -3.2
+        ],
+        "rx": 0
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          32,
+          -32,
+          -3.2
+        ],
+        "rx": 0
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          32,
+          32,
+          -3.2
+        ],
+        "rx": 0
+      }
+    ],
+    "duo": [
+      {
+        "part": "duo_base",
+        "xyz": [
+          0,
+          0,
+          0
+        ],
+        "rx": 0
+      },
+      {
+        "part": "duo_top_deck",
+        "xyz": [
+          0,
+          0,
+          76.0
+        ],
+        "rx": 0
+      },
+      {
+        "part": "duo_lamp_shelf",
+        "xyz": [
+          0,
+          0,
+          43
+        ],
+        "rx": 0
+      },
+      {
+        "part": "lamp_board_carrier",
+        "xyz": [
+          0,
+          -5,
+          47.8
+        ],
+        "rx": 0
+      },
+      {
+        "part": "board_keeper",
+        "xyz": [
+          0,
+          -5,
+          60.4
+        ],
+        "rx": 0
+      },
+      {
+        "part": "duo_usb_gate",
+        "xyz": [
+          0,
+          60.7,
+          4.95
+        ],
+        "rx": 90
+      },
+      {
+        "part": "duo_display_panel",
+        "xyz": [
+          0,
+          -64.4,
+          52
+        ],
+        "rx": -90
+      },
+      {
+        "part": "board_keeper",
+        "xyz": [
+          0,
+          -57.0,
+          52
+        ],
+        "rx": -90
+      },
+      {
+        "part": "duo_display_bezel",
+        "xyz": [
+          0,
+          -66.8,
+          52
+        ],
+        "rx": -90
+      },
+      {
+        "part": "duo_display_window_0p6mm",
+        "xyz": [
+          0,
+          -65.4,
+          52
+        ],
+        "rx": -90
+      },
+      {
+        "part": "opal_shade_1p2mm",
+        "xyz": [
+          0,
+          0,
+          78.4
+        ],
+        "rx": 0
+      },
+      {
+        "part": "mixing_baffle",
+        "xyz": [
+          0,
+          0,
+          94.60000000000001
+        ],
+        "rx": 180
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          -45,
+          -45,
+          -3.2
+        ],
+        "rx": 0
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          -45,
+          45,
+          -3.2
+        ],
+        "rx": 0
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          45,
+          -45,
+          -3.2
+        ],
+        "rx": 0
+      },
+      {
+        "part": "foot_pad_print_four",
+        "xyz": [
+          45,
+          45,
+          -3.2
+        ],
+        "rx": 0
+      }
+    ]
+  },
+  "variant_quantities": {
+    "solo": {
+      "lamp_board_carrier": 1,
+      "board_keeper": 1,
+      "opal_shade_1p2mm": 1,
+      "mixing_baffle": 1,
+      "foot_pad_print_four": 4,
+      "solo_base": 1,
+      "solo_top_deck": 1,
+      "solo_usb_gate": 1
+    },
+    "duo": {
+      "lamp_board_carrier": 1,
+      "board_keeper": 2,
+      "opal_shade_1p2mm": 1,
+      "mixing_baffle": 1,
+      "foot_pad_print_four": 4,
+      "duo_base": 1,
+      "duo_top_deck": 1,
+      "duo_usb_gate": 1,
+      "duo_lamp_shelf": 1,
+      "duo_display_panel": 1,
+      "duo_display_bezel": 1,
+      "duo_display_window_0p6mm": 1
+    }
+  },
+  "alternatives": {
+    "shade": [
+      "opal_shade_1p2mm",
+      "opal_shade_0p8mm_alternative"
+    ],
+    "duo_display_window": [
+      "duo_display_window_0p6mm",
+      "duo_display_window_0p4mm_alternative"
+    ]
+  },
+  "board_reference": {
+    "width_mm": 25,
+    "depth_mm": 25,
+    "corner_radius_mm": 1,
+    "reference_only_thickness_mm": 1.6,
+    "thickness_is_assumed": true,
+    "mechanical_mounting_holes": false
+  },
+  "physical_validation_record": "See physical_status.json; maintained independently of CAD regeneration.",
+  "slicer": {
+    "units": "mm",
+    "scale": "100%",
+    "nozzle_mm": 0.4,
+    "body_layer_mm": 0.2,
+    "shade_layer_mm": 0.16,
+    "supports": "off; inspect thin bridges in preview",
+    "vase_mode": false
+  }
+}

@@ -1,16 +1,18 @@
 #include "core.hpp"
+#include "palette_dynamics.hpp"
 #include <algorithm>
 
 namespace oml {
 bool valid(const Settings& s) {
-    return std::isfinite(s.brightness) && s.brightness >= 0 && s.brightness <= 0.125 &&
+    return valid_palette_protocol(palette_protocol(s)) &&
+        std::isfinite(s.brightness) && s.brightness >= 0 && s.brightness <= 0.125 &&
         std::isfinite(s.saturation) && s.saturation >= 0 && s.saturation <= 1 &&
         std::isfinite(s.sensitivity) && s.sensitivity >= 0 && s.sensitivity <= 5 &&
         std::isfinite(s.smoothing_ms) && s.smoothing_ms >= 0 && s.smoothing_ms <= 30000 &&
         std::isfinite(s.starting_hue) && s.starting_hue >= 0 && s.starting_hue < 360 &&
         s.sample_hz >= 1 && s.sample_hz <= 100 && s.frame_hz >= 5 && s.frame_hz <= 60 &&
         s.accumulation_ms >= 10 && s.accumulation_ms <= 60000 && s.pixel < 64 &&
-        static_cast<unsigned>(s.mode) <= static_cast<unsigned>(Mode::Experiment) &&
+        static_cast<unsigned>(s.mode) <= static_cast<unsigned>(Mode::ColorOutcome) &&
         std::isfinite(s.gain_red) && s.gain_red >= 0.25 && s.gain_red <= 2 &&
         std::isfinite(s.gain_green) && s.gain_green >= 0.25 && s.gain_green <= 2 &&
         std::isfinite(s.gain_blue) && s.gain_blue >= 0.25 && s.gain_blue <= 2;
@@ -44,13 +46,21 @@ WalkRender Walk::render(double dt, double tau) {
     rendered_ = wrap(rendered_ + delta * (tau <= 0 ? 1 : -std::expm1(-dt/tau)));
     step.after=rendered_; return step;
 }
+SettingsApplyResult apply_settings_preserving_walk(Walk& walk, const Settings& current,
+                                                   const Settings& next, bool persisted) {
+    SettingsApplyResult result;
+    if (!persisted) return result;
+    result.applied=true;
+    result.committed_pending=walk.commit_pending_before_sampling_change(current,next,result.commit);
+    return result;
+}
 bool Health::observe(uint32_t word) {
     ++words;
     ones += __builtin_popcount(word);
     for (unsigned i=0; i<32; ++i) {
         const bool bit = (word >> i) & 1;
         run_ = (run_ && bit == last_) ? run_ + 1 : 1;
-        last_ = bit;
+        last_ = bit; last_valid_=true;
         if (run_ >= 64) failed_ = true;
         window_ones_ += bit;
         if (++window_bits_ == 1024) {
