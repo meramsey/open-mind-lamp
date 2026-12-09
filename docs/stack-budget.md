@@ -9,7 +9,7 @@ header reader was called. These three frames alone required 11,248 bytes on an
 8,192-byte main task, before cJSON, stdio, drivers or exception context. Native
 UBSan does not model this target stack limit.
 
-0.3.0-dev.6:
+v0.3.0 retains the corrections validated on the Solo in 0.3.0-dev.6:
 - Allocates one 4,096-byte nothrow/RAII recovery workspace, reused for both files
   and every record; frees it on all exits. Allocation failure leaves both records
   untouched and raw-exportable, uncommitted, with `recovery_unavailable`/`io_failed`.

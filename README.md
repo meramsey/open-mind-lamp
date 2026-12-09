@@ -10,13 +10,19 @@ no Internet connection.
 The optional experiment recorder saves fixed-budget intention and matched-control
 sessions for offline analysis.
 
-## Status: 0.3.0-dev.4 hardware-validation candidate
+## Open Mind Lamp v0.3.0
 
-Development version `0.3.0-dev.4` builds with pinned **ESP-IDF 6.1** and passes the
-host and browser suites. The attached Solo remains on firmware 0.2.1; its saved
-color calibration is preserved. The physical PCB revision is unmarked. The
-development image has not been flashed. See [validation](docs/validation.md) for
-the software results and remaining hardware checks.
+[Download v0.3.0](https://github.com/meramsey/open-mind-lamp/releases/tag/v0.3.0) for
+firmware, verified Solo/Duo print packages, source, manuals and SHA-256 checksums.
+The release uses pinned **ESP-IDF 6.1**, adds a mobile-first Simple/Advanced dashboard,
+and preserves existing calibration, settings and legacy recordings. Solo testing
+of its development predecessor covered startup, retention, Wi-Fi and live modes;
+see [validation](docs/validation.md) for exact coverage and remaining physical checks.
+
+### Official manuals
+
+- **[Owner's Manual — PDF](https://github.com/meramsey/open-mind-lamp/releases/download/v0.3.0/Open_Mind_Lamp_Owners_Manual_v0.3.0.pdf)** · [Markdown](docs/manuals/owners-manual.md): phone setup, every mode/control, calibration, activities and upgrades.
+- **[Experiment and Validation Handbook — PDF](https://github.com/meramsey/open-mind-lamp/releases/download/v0.3.0/Open_Mind_Lamp_Experiment_Validation_Handbook_v0.3.0.pdf)** · [Markdown](docs/manuals/experiment-validation-handbook.md): qualification, raw integrity, SDK-output characterization, replay/null models and paired pilot protocols.
 
 ## Print your lamp
 
@@ -27,7 +33,8 @@ with [Print Solo](hardware/enclosures/PRINT_ORDER.md#print-solo), [Print Duo](ha
 the [print order](hardware/enclosures/PRINT_ORDER.md), [BOM](hardware/enclosures/BOM.md),
 [assembly guide](hardware/enclosures/docs/README.md), [USB routing](hardware/enclosures/docs/README.md#usb-routing-and-service-access),
 and [editable CAD / validation](hardware/enclosures/README.md). Use the documented
-packager to create complete source and print archives.
+packager to create complete source and print archives, or download the three
+unchanged `1.0-fit-prototype` packages from the release.
 
 ## Experiment and physical-check checklist
 
@@ -83,7 +90,14 @@ packager to create complete source and print archives.
 - Read-only live RNG/window/render diagnostics and a bounded RAM trace with an
   independent causality verifier. [Entropy-to-LED validation](docs/rng-validation.md).
 
-## Quick start (Xubuntu / Ubuntu 24.04)
+## Quick start
+
+For a provisioned lamp, join its Wi-Fi, open its verified local dashboard URL and
+enter the private admin token. **Simple** is the default; **Advanced** retains all
+numerical, diagnostic, calibration and study controls. View switching changes no
+device settings. See the [phone walkthrough](docs/manuals/owners-manual.md#3-your-phone-home-screen).
+
+For a source build on Ubuntu/Pop!_OS 24.04:
 
 From the repository directory:
 
@@ -91,16 +105,15 @@ From the repository directory:
 ./tools/setup.sh
 ./tools/test.sh
 ./tools/build.sh
-./tools/flash.sh
-./tools/monitor.sh
 ```
 
-The flasher checks the chip, asks you to confirm the board model/revision and saves
-a full-flash backup before writing. Upgrades preserve NVS/session partitions; export
-any stopped trial before deployment. Confirm the write only for the intended board.
+These commands build and test without flashing. Follow [deployment](docs/deployment.md)
+for the separately authorized application-only upgrade or full-install procedure.
+Identify the board and preserve/export its data before writing. The source
+`tools/flash.sh` helper performs a full installation, not an application-only upgrade.
 
-After flashing, reset with the USB monitor open. Copy the unique WPA2 password
-and admin token from the `onboarding` messages. Connect to `OpenMindLamp-XXXXXX`,
+During authorized initial onboarding, privately retain the unique WPA2 password
+and admin token from the USB messages. Connect to `OpenMindLamp-XXXXXX`,
 open **http://192.168.4.1**, and enter the token. Android's “No Internet” message
 is expected; choose to stay connected. The lamp continues when the browser closes.
 

@@ -17,3 +17,7 @@ its [print order](enclosures/PRINT_ORDER.md), [BOM](enclosures/BOM.md),
 See the enclosure validation record for current print and test status. Confirm
 actual PCB revision and fit before printing. Keep vents and BOOT/RESET/USB access
 clear; do not bury a powered board in resin or foam.
+
+The [v0.3.0 release](https://github.com/meramsey/open-mind-lamp/releases/tag/v0.3.0)
+includes the unchanged complete editable package and separate Solo/Duo STL packs.
+Their enclosure version remains **1.0-fit-prototype**, independent of firmware.

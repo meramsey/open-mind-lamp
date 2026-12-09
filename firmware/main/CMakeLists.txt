@@ -6,7 +6,8 @@ idf_component_register(
     PRIV_REQUIRES esp_wifi esp_event esp_netif esp_http_server nvs_flash
                   esp_timer esp_driver_gpio esp_system esp_hw_support
                    spi_flash spiffs bootloader_support esp_app_format mbedtls
-    EMBED_FILES "../../web/index.html" "../../web/src/app.js" "../../web/src/style.css")
+    EMBED_FILES "../../web/index.html" "../../web/src/app.js" "../../web/src/style.css"
+                "../../web/manifest.webmanifest" "../../web/icon-192.png" "../../web/icon-512.png")
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
 # Target compiler evidence includes optimized/inlined frames, unlike native UBSan.
 target_compile_options(${COMPONENT_LIB} PRIVATE -fstack-usage
@@ -18,7 +19,8 @@ execute_process(COMMAND git -C "${OML_REPO_ROOT}" rev-parse HEAD
     ERROR_QUIET)
 execute_process(COMMAND git -C "${OML_REPO_ROOT}" status --porcelain --untracked-files=all --
         firmware/CMakeLists.txt firmware/main firmware/dependencies.lock firmware/idf_component.yml
-        firmware/partitions.csv firmware/sdkconfig.defaults web/index.html web/src VERSION
+        firmware/partitions.csv firmware/sdkconfig.defaults web/index.html web/src
+        web/manifest.webmanifest web/icon-192.png web/icon-512.png VERSION
     OUTPUT_VARIABLE OML_SOURCE_STATUS OUTPUT_STRIP_TRAILING_WHITESPACE
     ERROR_QUIET)
 if(NOT OML_SOURCE_COMMIT)

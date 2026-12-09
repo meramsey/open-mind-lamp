@@ -31,6 +31,6 @@ jobs:
         run: |
           python3 -m venv .tools/web-venv
           .tools/web-venv/bin/python -m pip install -r web/tests/requirements.txt
-          .tools/web-venv/bin/python -m playwright install-deps chromium firefox
-      - name: Test Chromium and Firefox desktop/mobile layouts
+          .tools/web-venv/bin/python -m playwright install-deps chromium firefox webkit
+      - name: Test Chromium, Firefox and WebKit desktop/mobile layouts
         run: ./tools/test-web.sh

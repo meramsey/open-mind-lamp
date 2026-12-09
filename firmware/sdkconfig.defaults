@@ -8,6 +8,8 @@ CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 # Optimized target call paths + SDK allowance + >=25% headroom; see docs/stack-budget.md.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=9216
 CONFIG_APP_RETRIEVE_LEN_ELF_SHA=64
+# Release builds omit volatile date/time/path metadata using ESP-IDF's supported mode.
+CONFIG_APP_REPRODUCIBLE_BUILD=y
 CONFIG_FREERTOS_HZ=1000
 CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024

@@ -113,7 +113,7 @@ exclusions/fault behavior and exact or Monte-Carlo randomization result with its
 Monte-Carlo standard error where applicable:
 
 ```sh
-python3 /safe/private/study-2026-01/analysis/study.py verify-bundle \
+python3 /safe/private/study-2026-01/source/analysis/src/study.py verify-bundle \
   /safe/private/study-2026-01 --output /safe/results/study-2026-01.json
 ```
 

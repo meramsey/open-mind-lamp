@@ -27,6 +27,12 @@ extern const unsigned char js_start[] asm("_binary_app_js_start");
 extern const unsigned char js_end[] asm("_binary_app_js_end");
 extern const unsigned char css_start[] asm("_binary_style_css_start");
 extern const unsigned char css_end[] asm("_binary_style_css_end");
+extern const unsigned char manifest_start[] asm("_binary_manifest_webmanifest_start");
+extern const unsigned char manifest_end[] asm("_binary_manifest_webmanifest_end");
+extern const unsigned char icon192_start[] asm("_binary_icon_192_png_start");
+extern const unsigned char icon192_end[] asm("_binary_icon_192_png_end");
+extern const unsigned char icon512_start[] asm("_binary_icon_512_png_start");
+extern const unsigned char icon512_end[] asm("_binary_icon_512_png_end");
 static App* app;
 static constexpr size_t http_stack_size=8192;
 static bool step_request(const cJSON* j, uint32_t& run, uint32_t& step) {
@@ -125,6 +131,9 @@ static esp_err_t get(httpd_req_t* r) {
     if(!std::strcmp(r->uri,"/")) { httpd_resp_set_type(r,"text/html; charset=utf-8"); return httpd_resp_send(r,reinterpret_cast<const char*>(index_start),index_end-index_start); }
     if(!std::strcmp(r->uri,"/src/app.js")) { httpd_resp_set_type(r,"text/javascript; charset=utf-8"); return httpd_resp_send(r,reinterpret_cast<const char*>(js_start),js_end-js_start); }
     if(!std::strcmp(r->uri,"/src/style.css")) { httpd_resp_set_type(r,"text/css; charset=utf-8"); return httpd_resp_send(r,reinterpret_cast<const char*>(css_start),css_end-css_start); }
+    if(!std::strcmp(r->uri,"/manifest.webmanifest")) { httpd_resp_set_type(r,"application/manifest+json"); return httpd_resp_send(r,reinterpret_cast<const char*>(manifest_start),manifest_end-manifest_start); }
+    if(!std::strcmp(r->uri,"/icon-192.png")) { httpd_resp_set_type(r,"image/png"); return httpd_resp_send(r,reinterpret_cast<const char*>(icon192_start),icon192_end-icon192_start); }
+    if(!std::strcmp(r->uri,"/icon-512.png")) { httpd_resp_set_type(r,"image/png"); return httpd_resp_send(r,reinterpret_cast<const char*>(icon512_start),icon512_end-icon512_start); }
     if(!authorized(r)) return fail(r,"401 Unauthorized","{\"error\":\"USB onboarding token required\"}");
     if(!std::strcmp(r->uri,"/api/rng/trace") || !std::strncmp(r->uri,"/api/rng/trace?",15)) {
         uint64_t after=0;

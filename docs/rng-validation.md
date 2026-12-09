@@ -57,7 +57,7 @@ with the current instrumentation remain in the validation checklist.
 ## Short live procedure (no diagnostic settings writes)
 
 1. After separate deployment authorization, follow the backup/flash procedure in
-   [getting-started.md](getting-started.md). Verify firmware **0.3.0-dev.4** and
+   [getting-started.md](getting-started.md). Verify firmware **0.3.0** and
    retain saved Wi-Fi, calibration, trials and backups.
 2. Join the lamp AP, open http://192.168.4.1,
    and inspect **Live RNG → LED diagnostics**. Stop any active trial/calibration;

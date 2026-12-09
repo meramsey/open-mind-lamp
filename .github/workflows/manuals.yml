@@ -1,0 +1,34 @@
+name: Official manuals and documentation
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  manuals:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12.3'
+      - name: Install pinned rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpango-1.0-0 libpangoft2-1.0-0
+          python -m pip install -r docs/manuals/requirements.lock.txt
+      - name: Validate links, PDFs and reproducibility
+        run: |
+          export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
+          python tools/check-doc-links.py --output "$RUNNER_TEMP/document-links.json"
+          python tools/build-manuals.py --output "$RUNNER_TEMP/manuals-a"
+          python tools/build-manuals.py --output "$RUNNER_TEMP/manuals-b"
+          python tools/validate-manuals.py "$RUNNER_TEMP/manuals-a" --renders "$RUNNER_TEMP/manual-renders"
+          for file in "$RUNNER_TEMP/manuals-a"/*.pdf; do
+            cmp "$file" "$RUNNER_TEMP/manuals-b/$(basename "$file")"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: official-manuals-validation
+          path: |
+            ${{ runner.temp }}/manuals-a/
+            ${{ runner.temp }}/document-links.json
+            ${{ runner.temp }}/manual-renders/*contact-sheet.png

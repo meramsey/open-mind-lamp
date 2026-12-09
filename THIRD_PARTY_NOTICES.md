@@ -22,14 +22,14 @@ top-level SDK alone.
 
 The selected SDK includes precompiled Wi-Fi/PHY/coexistence libraries. Their
 checked-out `components/esp_wifi/lib/LICENSE` and `components/esp_phy/lib/LICENSE`
-texts are Apache-2.0 in the pinned release; binary implementation availability
-The ESP-IDF radio stack includes proprietary binaries, so the complete firmware
-is not source-rebuildable. No third-party source files are modified.
+texts are Apache-2.0 in the pinned release. The application image can be rebuilt
+with the pinned SDK and tool binaries, but the radio-library internals are not
+rebuildable from application source alone. No third-party source files are modified.
 
 `./tools/release.sh` generates an SPDX SBOM from the actual linked build with SPDX
 file tags and packages upstream `LICENSE*`, `LICENCE*`, `COPYING*`, `NOTICE*` and
 `COPYRIGHT*` texts under source-relative paths. The bundle also includes original
-source, lockfile, exact sdkconfig, ELF/map/binaries, a file hash inventory and this
+source, lockfile, firmware sdkconfig, ELF/binaries, a file hash inventory and this
 notice. The inventory retains notices for all packaged components; the SBOM lists
 the linked-component scope. Neither changes upstream license terms.
 
@@ -71,3 +71,9 @@ b2aa108af96a59f83b40f9d0cd2be21d67f5422e6b51e50093fd4a1c2dc25d9d
 
 Recheck upstream files before refreshing these references; their licenses govern
 any redistribution.
+## Manual fonts
+
+The official manuals embed DejaVu Sans and DejaVu Sans Mono. Their Bitstream Vera /
+DejaVu license and distribution notices are included in
+`docs/manuals/assets/fonts/LICENSE.txt`. The diagrams and dashboard illustrations
+are original project artwork; no proprietary handbook illustrations are bundled.

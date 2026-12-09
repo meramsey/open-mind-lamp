@@ -15,6 +15,10 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKEN = 'a' * 64
+def advanced_page(browser, **kwargs):
+    page = browser.new_page(**kwargs)
+    page.add_init_script("localStorage.setItem('oml-view','advanced')")
+    return page
 SETTINGS = dict(brightness=.08, saturation=.9, sensitivity=.2, smoothing_ms=1500,
                 starting_hue=180, sample_hz=20, accumulation_ms=1000, frame_hz=30,
                 pixel=0, mode=1, enabled=True, rgb_order=False,
@@ -49,7 +53,7 @@ class BrowserTests(unittest.TestCase):
         with sync_playwright() as p:
             for engine in (p.chromium,p.firefox):
                 browser=engine.launch()
-                page=browser.new_page(viewport=dict(width=390,height=1000))
+                page=advanced_page(browser,viewport=dict(width=390,height=1000))
                 state=device_state(self.frames[5]); state['color']['mode']=7
                 state['palette']=snapshot['status']
                 settings=dict(SETTINGS,mode=7)
@@ -99,7 +103,7 @@ class BrowserTests(unittest.TestCase):
                 for width in (390, 1280):
                     with self.subTest(browser=engine.name, width=width):
                         browser = engine.launch()
-                        page = browser.new_page(viewport=dict(width=width, height=1000), accept_downloads=True)
+                        page = advanced_page(browser,viewport=dict(width=width, height=1000), accept_downloads=True)
                         errors, external, writes = [], [], []
                         page.on('pageerror', lambda error: errors.append(str(error)))
                         page.on('request', lambda req: external.append(req.url) if not req.url.startswith(self.url) else None)
@@ -161,7 +165,7 @@ class BrowserTests(unittest.TestCase):
         with sync_playwright() as p:
             for engine in (p.chromium, p.firefox):
                 with self.subTest(browser=engine.name):
-                    browser = engine.launch(); page = browser.new_page(viewport=dict(width=390, height=1000))
+                    browser = engine.launch(); page = advanced_page(browser,viewport=dict(width=390, height=1000))
                     snapshot = self.pipeline[0]; state = device_state(snapshot['color'])
                     state.update(rng=snapshot['rng'], hue=snapshot['rng']['smoothed_hue'], target_hue=snapshot['rng']['target_hue'])
                     requests = []
@@ -186,7 +190,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_apply_settings_preserves_walk_and_explicit_restart_is_distinct(self):
         with sync_playwright() as p:
-            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            browser=p.chromium.launch(); page=advanced_page(browser,viewport=dict(width=390,height=1000))
             state=device_state(self.frames[5]); settings=dict(SETTINGS); restart_ids=set(); writes=[]
             def route_api(route):
                 req=route.request
@@ -224,7 +228,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_locked_study_request_is_loaded_and_submitted_without_assignment_edits(self):
         with sync_playwright() as p:
-            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            browser=p.chromium.launch(); page=advanced_page(browser,viewport=dict(width=390,height=1000))
             state=device_state(self.frames[5]); settings=dict(SETTINGS); writes=[]
             def route_api(route):
                 request=route.request
@@ -263,7 +267,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_fixed_color_session_has_predeclared_fixed_block_budget(self):
         with sync_playwright() as p:
-            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            browser=p.chromium.launch(); page=advanced_page(browser,viewport=dict(width=390,height=1000))
             state=device_state(self.frames[5]); settings=dict(SETTINGS); writes=[]
             def route_api(route):
                 request=route.request
@@ -298,7 +302,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_locked_color_study_request_keeps_fixed_target_and_budget(self):
         with sync_playwright() as p:
-            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            browser=p.chromium.launch(); page=advanced_page(browser,viewport=dict(width=390,height=1000))
             state=device_state(self.frames[5]); settings=dict(SETTINGS); writes=[]
             def route_api(route):
                 request=route.request
@@ -339,7 +343,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_duo_role_pairing_uses_admin_api_and_clears_link_key_field(self):
         with sync_playwright() as p:
-            browser=p.chromium.launch(); page=browser.new_page(viewport=dict(width=390,height=1000))
+            browser=p.chromium.launch(); page=advanced_page(browser,viewport=dict(width=390,height=1000))
             state=device_state(self.frames[5]); state['duo']={'schema':1,'role':'disabled',
                 'device_mac':'020000000001','peer_mac':'','paired':False,'fresh':False,
                 'stale':False,'sequence_gap':False,'sequence_received':0,'remote_sample_count':0}
@@ -373,7 +377,7 @@ class BrowserTests(unittest.TestCase):
         with sync_playwright() as p:
             for engine, width in ((p.chromium, 390), (p.firefox, 1280)):
                 with self.subTest(browser=engine.name, width=width):
-                    browser = engine.launch(); page = browser.new_page(viewport=dict(width=width, height=1000))
+                    browser = engine.launch(); page = advanced_page(browser,viewport=dict(width=width, height=1000))
                     state = device_state(self.frames[0]); errors = []
                     page.on('pageerror', lambda e: errors.append(str(e)))
 
@@ -388,9 +392,9 @@ class BrowserTests(unittest.TestCase):
                     expect(page.locator('#login')).to_be_hidden()
                     for frame in self.frames:
                         state['color'] = copy.deepcopy(frame)
-                        # User-triggered refresh; background interval stays at 1500 ms.
-                        page.locator('#controls button').click()
-                        expect(page.locator('#notice')).to_contain_text('walk was preserved')
+                        # Read-only refresh; background interval stays at 1500 ms.
+                        page.locator('#reload-settings').click()
+                        expect(page.locator('#notice')).to_contain_text('Saved settings loaded')
                         if frame['valid']:
                             expected = 'rgb(' + ', '.join(str(c) for c in frame['commanded_rgb']) + ')'
                             expect(page.locator('#orb')).to_have_css('background-color', expected)
@@ -405,7 +409,7 @@ class BrowserTests(unittest.TestCase):
         with sync_playwright() as p:
             for engine in (p.chromium, p.firefox):
                 with self.subTest(browser=engine.name):
-                    browser = engine.launch(); page = browser.new_page(viewport=dict(width=390, height=1100))
+                    browser = engine.launch(); page = advanced_page(browser,viewport=dict(width=390, height=1100))
                     state = device_state(self.frames[0]); settings = dict(SETTINGS); observations = []
                     sequence = ['red', 'green', 'blue', 'white', 'yellow', 'cyan', 'magenta']
                     c = state['calibration']
@@ -462,7 +466,7 @@ class BrowserTests(unittest.TestCase):
 
     def test_late_status_does_not_overwrite_a_new_command_or_logout(self):
         with sync_playwright() as p:
-            browser = p.chromium.launch(); page = browser.new_page()
+            browser = p.chromium.launch(); page = advanced_page(browser)
             state = device_state(self.frames[0]); held = []; status_count = 0; block = False
 
             def route_api(route):
@@ -485,6 +489,7 @@ class BrowserTests(unittest.TestCase):
             self.assertTrue(held)
             before = status_count; page.wait_for_timeout(1700)
             self.assertEqual(status_count, before)  # single in-flight status request
+            page.locator('[name=brightness]').fill('0.05')
             page.locator('#controls button').click()
             expect(page.locator('#orb')).to_have_css('background-color', 'rgb(0, 5, 0)')
             held.clear(); page.wait_for_timeout(1800)

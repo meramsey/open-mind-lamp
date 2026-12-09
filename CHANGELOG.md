@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 — official release
+
+- Publish the ESP32-S3 firmware, tagged sources, checksums and unchanged editable
+  Solo/Duo enclosure and variant STL packages.
+- Add a mobile-first Simple/Advanced dashboard, local interface preference,
+  explanatory controls, touch/keyboard layouts and home-screen shortcut assets.
+  View switching never applies settings; Simple saves only lighting fields.
+- Preserve the full diagnostic, calibration, recording, study and Duo interfaces;
+  protect unsaved edits across reconnects and prevent duplicate in-flight saves.
+- Include the illustrated Owner's Manual and Experiment and Validation Handbook
+  as reproducible Markdown/PDF, with original diagrams and synthetic UI examples.
+- Add offline SDK-output trace characterization and ready-to-rehearse protocols,
+  retaining integrity/failure accounting and the distinction from physical-source
+  certification or confirmatory research.
+- Retain the validated palette algorithms, provenance/replay tools, legacy record
+  compatibility and target-stack corrections described in the development history.
+
 ## 0.3.0-dev.6 — target stack-safe startup recovery
 
 - Replace nested 4 KiB stack buffers with one owned, reusable recovery workspace;

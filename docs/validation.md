@@ -1,34 +1,40 @@
 # Validation status
 
-## Software candidate
+## Release verification
 
-Version `0.3.0-dev.6` is the stack-corrected development candidate. The preceding
-0.3.0-dev.5 passed host tests but failed actual Solo startup with a main-task stack
-overflow. Full readbacks verified preservation outside the application sectors.
-See [stack budget](stack-budget.md) for the correction, target gates and measurement
-limits. Hardware deployment/acceptance is tracked separately from software tests.
-The board's PCB revision is unmarked.
+Version **0.3.0** combines the stack-corrected firmware with the mobile-first
+Simple/Advanced dashboard, official manuals and host diagnostic workflows. The
+release is rebuilt from the merged, tagged source; it is not a renamed development
+image. Existing physical Solo validation used **0.3.0-dev.6**, which remains on the
+working lamp during release preparation. Neither board is operated by the release
+workflow. See [stack budget](stack-budget.md) and the physical coverage below.
 
 Local checks for the current source:
 
-- `./tools/test.sh`: 8 native UBSan CTest targets and 77 Python tests, including
+- `./tools/test.sh`: native UBSan and Python suites, including
   the UBSan-instrumented production session-recovery fixture.
-- `./tools/test-web.sh`: 11 Chromium/Firefox desktop/mobile workflows.
+- `./tools/test-web.sh`: Chromium, Firefox and WebKit desktop/mobile workflows,
+  including view preference, reconnect drafts, active-trial locks and cache behavior.
 - CMake 4.5.1 and 3.31.10 isolated configure/build/CTest runs.
 - Enclosure mesh/manifest validation, source-package round trips and 5 packaging tests.
 - ESP-IDF 6.1 firmware build, Python compilation, `node --check` and ShellCheck.
+- Documentation/heading links, rendered PDF bounds/metadata/TOCs, visual review,
+  reproducible manual builds and checked example CLI workflows.
+- Two clean firmware builds with ESP-IDF reproducible-build mode; source, partition,
+  image/ELF, package and downloaded-asset SHA-256 validation.
 
-For the focused stack correction, native/Python and affected API/browser/firmware
-checks are rerun. Unchanged enclosure/scientific feature acceptance is not repeated.
-Every firmware build now rejects excessive optimized target stack use; native
-UBSan alone is not sufficient for deployment readiness.
+Exact release test counts and results are recorded in `validation-summary.md` and
+`build-manifest.json` among the release assets. Enclosure meshes/packages are
+revalidated without changing the existing geometry or package bytes. Every firmware
+build rejects excessive optimized target stack use; native UBSan alone is not a
+target stack budget or physical certification.
 
 The final revision's GitHub push and pull-request checks cover firmware,
 host/browser tests and enclosure package validation.
 
 The firmware image is built from the committed source. Its source commit, SDK and
-merged-binary digest belong in the accompanying build manifest. Build artifacts
-are not releases and are not automatically deployed.
+application digest belong in the accompanying build manifest. Local build artifacts
+are not automatically published or deployed.
 
 ### Legacy recovery preservation
 
@@ -67,16 +73,21 @@ baseline. Production-path regressions cover:
   operator requests it.
 - Duo's second board is unassembled. Software pairing and role handling have host
   coverage; physical RF, shared-power and display tests remain to be done.
-- Current/temperature measurements, final optical observations and a genuine
-  dataset reproduction have not been recorded.
+- Current/temperature measurements, final optical observations and independent
+  confirmatory-study replication have not been recorded.
 
-The earlier 0.2.1 dashboard snapshots showed 1,472 accepted words over 74 seconds,
-an advancing target/rendered hue and successful red commands in that interval.
-Those snapshots did not reconstruct the earlier walk history.
+Solo dev.6 testing verified startup, existing Wi-Fi/calibration, exact retained
+legacy-record export and modes 1/7/8 with advancing RNG/LED counters. A 68-second
+mode check and 93-second quiet check had unchanged boot identity. Observed minimum
+free stack was 6,600 main / 4,772 HTTP bytes. Early host USB reconnects had an
+unresolved cause; no recurring stack panic was captured. These observations do not
+replace optical, thermal, power or long-duration USB qualification. The new release
+dashboard has automated phone-sized Chromium/WebKit coverage, not physical Android/
+iPhone onboarding qualification.
 
 ## Physical acceptance sequence
 
-For the palette candidate, additionally verify initial white, all eight colors,
+For physical palette acceptance, additionally verify initial white, all eight colors,
 four-stage activation/retreat, clockwise/counterclockwise wraparound and a direct
 leap's capped white command. Use the recorded deviation and history to distinguish
 logical transitions from the smoothed physical output. Confirm changes in frame

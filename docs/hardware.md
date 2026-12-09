@@ -43,6 +43,12 @@ revision. Record the board marking as printed or `unmarked`.
 - The silicon revision is v0.2; the PCB revision is unmarked. Saved RGB/GRB
   ordering and gains were confirmed on firmware 0.2.0 and remain authoritative.
 
+The Solo subsequently passed bounded dev.6 startup, Wi-Fi, retained-record export,
+RNG/LED and mode checks with its existing calibration. The official v0.3.0 build
+adds the mobile-first dashboard and is packaged without operating either board.
+Optical/current/temperature, USB stability and two-board qualification remain in
+[validation](validation.md); the enclosure geometry remains `1.0-fit-prototype`.
+
 ## ESP-IDF profile
 
 Native target `esp32s3`, 4 MB DIO flash at 40 MHz,
