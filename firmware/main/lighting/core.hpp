@@ -25,6 +25,8 @@ struct Settings {
     double gain_green = 1;
     double gain_blue = 1;
     bool channel_order_confirmed = false; // set only by a completed observation workflow
+    uint32_t palette_window_words=16, palette_stage_net=48, palette_stage_increment=16;
+    uint32_t palette_leap_net=96, palette_white_words=16, palette_target=0;
 };
 bool valid(const Settings& s);
 double wrap(double hue);

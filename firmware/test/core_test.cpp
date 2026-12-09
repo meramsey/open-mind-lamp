@@ -51,22 +51,26 @@ int main() {
     for (uint32_t word=0;word<256;++word) ++palette_counts[unbiased_palette_index(word)];
     for (unsigned count:palette_counts) assert(count==32);
     ColorModes white; white.reset(Mode::WhiteToColor); assert(white.index()==-1 && white.saturation()==0);
-    white.sample(3); assert(white.index()==3 && white.level()==1 && white.saturation()==.25);
+    for(unsigned i=0;i<16;++i) white.sample(0x000fffff);
+    white.sample(3); white.render(1,0);
+    assert(white.index()==3 && white.level()==1 && white.saturation()==.25);
     for(unsigned level=2;level<=4;++level) {
-        const unsigned words=level==2?15:16;
-        for(unsigned i=0;i<words;++i) white.sample(0xaaaaaaaa);
+        for(unsigned i=0;i<16;++i) white.sample(0x000fffff);
+        white.render(1,0);
         assert(white.level()==level && std::abs(white.saturation()-.25*level)<1e-12);
     }
-    for(unsigned i=0;i<16;++i) white.sample(0xaaaaaaaa);
+    for(unsigned i=0;i<64;++i) white.sample(0xaaaaaaaa);
+    white.render(1,0);
     assert(white.index()==-1 && white.saturation()==0);
+    for(unsigned i=0;i<16;++i) white.sample(0x000fffff);
     white.sample(7); assert(white.index()==7);
     ColorModes rainbow; rainbow.reset(Mode::Rainbow); rainbow.sample(7); assert(rainbow.index()==7);
-    for(unsigned i=0;i<16;++i) rainbow.sample(0xffffffff);
-    assert(rainbow.index()==0); // high adjacent move wraps magenta -> red
+    for(unsigned i=0;i<16;++i) rainbow.sample(0x00003fff);
+    assert(rainbow.index()==0); // low: clockwise magenta -> red
     for(unsigned i=0;i<16;++i) rainbow.sample(0xaaaaaaaa);
     assert(rainbow.index()==0); // tie: hold the current palette position
-    for(unsigned i=0;i<16;++i) rainbow.sample(0);
-    assert(rainbow.index()==7); // low adjacent move wraps red -> magenta
+    for(unsigned i=0;i<16;++i) rainbow.sample(0x0003ffff);
+    assert(rainbow.index()==7); // high: counterclockwise red -> magenta
     ColorModes outcome; outcome.reset(Mode::ColorOutcome); outcome.sample(0xffffffff);
     assert(outcome.index()==-1 && outcome.saturation()==0);
     outcome.choose_color(7); assert(outcome.index()==7 && outcome.saturation()==.25);

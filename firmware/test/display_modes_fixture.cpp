@@ -12,7 +12,8 @@ static void emit_mode(Mode mode,uint32_t nonce) {
     rng.reset(walk,0,settings,health.state(),palette,0,"trial_start",1,0);
     Matrix matrix; matrix.init(); RenderedColor color; int64_t now=0;
     for (uint32_t attempt=0;attempt<17;++attempt) {
-        const uint32_t word=attempt==0?7u:0xaaaaaaaa;
+        const uint32_t word=mode==Mode::WhiteToColor?(attempt<16?0x000fffff:7u):
+            attempt==0?7u:0xaaaaaaaa;
         const bool healthy=health.observe(word); assert(healthy);
         const bool scored=mode==Mode::ColorOutcome && attempt==0;
         if (healthy && !scored) { walk.sample(word); palette.sample(word); }

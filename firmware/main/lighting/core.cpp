@@ -1,9 +1,11 @@
 #include "core.hpp"
+#include "palette_dynamics.hpp"
 #include <algorithm>
 
 namespace oml {
 bool valid(const Settings& s) {
-    return std::isfinite(s.brightness) && s.brightness >= 0 && s.brightness <= 0.125 &&
+    return valid_palette_protocol(palette_protocol(s)) &&
+        std::isfinite(s.brightness) && s.brightness >= 0 && s.brightness <= 0.125 &&
         std::isfinite(s.saturation) && s.saturation >= 0 && s.saturation <= 1 &&
         std::isfinite(s.sensitivity) && s.sensitivity >= 0 && s.sensitivity <= 5 &&
         std::isfinite(s.smoothing_ms) && s.smoothing_ms >= 0 && s.smoothing_ms <= 30000 &&

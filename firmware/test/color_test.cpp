@@ -44,8 +44,10 @@ int main() {
     assert(cJSON_GetArrayItem(selected_rgb,1)->valueint==17);
     assert(cJSON_GetArrayItem(selected_rgb,2)->valueint==17);
     cJSON_Delete(selected_json);
-    ColorModes white_mode; white_mode.reset(Mode::WhiteToColor); white_mode.sample(0);
-    s.mode=Mode::WhiteToColor;
+    ColorModes white_mode; white_mode.reset(Mode::WhiteToColor);
+    for(unsigned i=0;i<16;++i) white_mode.sample(0x000fffff);
+    white_mode.sample(0);
+    s.mode=Mode::WhiteToColor; s.smoothing_ms=0;
     auto white_selected=color_mode_frame(s,white_mode,180,0,0,0,false);
     assert(white_selected.logical_hue==0 && white_selected.saturation==.25);
     ColorModes rainbow_mode; rainbow_mode.reset(Mode::Rainbow); rainbow_mode.sample(4);
@@ -142,5 +144,19 @@ int main() {
     char wifi[64]; assert(read_secret("wifi_v1",wifi,sizeof(wifi))); assert(!std::strcmp(wifi,"private-network-unchanged"));
     auto before=restored; cJSON* bad=cJSON_Parse("{\"gain_red\":0.9,\"gain_green\":8}");
     assert(!patch_settings(bad,restored) && restored.gain_red==before.gain_red); cJSON_Delete(bad);
+    assert(legacy.palette_stage_net==48 && legacy.palette_window_words==16);
+    cJSON* palette_patch=cJSON_Parse("{\"palette_window_words\":32,\"palette_stage_net\":64,\"palette_target\":6,\"mode\":7}");
+    assert(patch_settings(palette_patch,restored)); cJSON_Delete(palette_patch);
+    assert(save_settings(restored)); const auto saved_palette=load_settings();
+    assert(saved_palette.palette_target==6 && saved_palette.palette_stage_net==64);
+    assert(saved_palette.gain_red==.8 && saved_palette.rgb_order && saved_palette.channel_order_confirmed);
+    Walk preserved; preserved.reset(123); preserved.sample(0x000fffff);
+    const auto applied=apply_settings_preserving_walk(preserved,before,saved_palette,true);
+    assert(applied.applied && !applied.committed_pending && preserved.target()==123 && preserved.pending_samples()==1);
+    assert(palette_changed(before,saved_palette));
+    auto brightness_only=saved_palette; brightness_only.brightness=.03;
+    assert(!palette_changed(saved_palette,brightness_only));
+    bad=cJSON_Parse("{\"palette_stage_net\":97}");
+    assert(!patch_settings(bad,restored) && restored.palette_stage_net==64); cJSON_Delete(bad);
     std::puts("Color pipeline, RMT mapping, frame/API snapshot, calibration state machine, and NVS persistence passed");
 }

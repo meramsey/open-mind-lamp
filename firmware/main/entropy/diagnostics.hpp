@@ -31,10 +31,14 @@ struct TraceEvent {
     uint32_t palette_level=0, palette_words=0, activity_word=0;
     double palette_target=0,palette_rendered=0,palette_saturation=0,color_seconds=0;
     bool experiment_active=false,palette_reset=false;
+    PaletteDynamicsState palette_dynamics{};
+    double palette_target_saturation=0;
     char reason[32]{};
     char reset_id[33]{};
 };
-static_assert(sizeof(TraceEvent)<=640,"Keep diagnostic events bounded in the RAM ring");
+// v2 adds the complete palette checkpoint (including scores) to each event.
+// Capacity remains fixed at 64: at most 50 KiB for event storage.
+static_assert(sizeof(TraceEvent)<=800,"Keep diagnostic events bounded in the RAM ring");
 // Always-on, fixed RAM ring: no flash writes, capture mode, sample injection,
 // experiment allocation, or extra hardware RNG reads per sample/poll. A boot
 // nonce is generated once and is never counted as a measurement.
@@ -48,6 +52,7 @@ struct RngDiagnostics {
     int64_t sampled_at_us=0, window_started_us=0;
     bool last_applied=false;
     static void palette(TraceEvent& e,const ColorModes& modes) {
+        e.palette_dynamics=modes.dynamics(); e.palette_target_saturation=modes.target_saturation();
         e.palette_index=modes.index(); e.palette_level=modes.level();
         e.palette_words=modes.words_in_step(); e.palette_net=modes.pending_net();
         e.palette_target=modes.target_hue(); e.palette_rendered=modes.rendered_hue();

@@ -296,8 +296,8 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     cJSON_AddStringToObject(header,"entropy_config","Wi-Fi AP always active; WIFI_PS_NONE; no light sleep; 32-bit unmodified SDK RNG words (application output, not direct physical-noise measurements)");
     cJSON_AddStringToObject(header,"algorithm","net-bits-v1-lsb-first");
     cJSON_AddStringToObject(header,"display_algorithm",
-        (settings.mode==Mode::WhiteToColor || settings.mode==Mode::Rainbow || settings.mode==Mode::ColorOutcome)
-        ? "color-modes-v1" : "walk-render-v1");
+        (settings.mode==Mode::WhiteToColor || settings.mode==Mode::Rainbow)
+        ? "window-deviation-palette-v2" : settings.mode==Mode::ColorOutcome?"color-modes-v1":"walk-render-v1");
     cJSON_AddStringToObject(header,"display_replay",color_protocol_
         ? "fixed_color_choices_and_raw_bits; complete LED rendering trace not recorded"
         : "raw_bits_only; jitter-dependent LED events are not recorded");
@@ -328,6 +328,8 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
         cJSON* color_state=cJSON_CreateObject();
         cJSON_AddNumberToObject(color_state,"mode",static_cast<int>(settings.mode));
         cJSON_AddStringToObject(color_state,"palette_version","open-mind-lamp-palette-v1");
+        if(settings.mode!=Mode::ColorOutcome)
+            cJSON_AddStringToObject(color_state,"algorithm","window-deviation-palette-v2");
         cJSON_AddStringToObject(color_state,"state",settings.mode==Mode::WhiteToColor?"await_color_choice":
             (settings.mode==Mode::Rainbow?"await_random_initial_choice":"await_fixed_scored_choice"));
         cJSON_AddNullToObject(color_state,"palette_index"); cJSON_AddNumberToObject(color_state,"saturation",0);

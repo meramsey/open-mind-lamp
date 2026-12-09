@@ -129,6 +129,14 @@ def named_palette_name(index):
 
 def validate_settings(settings, max_mode=6):
     expected = set(SETTINGS_SCHEMA_1) | BOOL_SETTINGS_SCHEMA_1
+    try:
+        from palette_dynamics import DEFAULTS, validate as validate_palette
+    except ModuleNotFoundError:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from palette_dynamics import DEFAULTS, validate as validate_palette
+    if max_mode>=9 and isinstance(settings, dict) and set(DEFAULTS) & settings.keys():
+        validate_palette(settings)
+        expected |= set(DEFAULTS)
     if not isinstance(settings, dict):
         raise ValueError('Invalid schema-1 settings: expected object')
     missing = expected - settings.keys()
@@ -339,7 +347,9 @@ def audit(path, recover_truncated=False):
     validate_settings(header['settings'],6 if schema==1 else 9)
     if schema==2:
         color_visual=header['settings']['mode'] in (7,8,9)
-        if header['display_algorithm']!=('color-modes-v1' if color_visual else 'walk-render-v1'):
+        palette_v2=header['settings']['mode'] in (7,8) and 'palette_window_words' in header['settings']
+        if header['display_algorithm']!=('window-deviation-palette-v2' if palette_v2 else
+                'color-modes-v1' if color_visual else 'walk-render-v1'):
             raise ValueError('Display algorithm version is inconsistent with visual mode')
     if schema==2 and ((header['settings']['mode']==9)!=(color_plan is not None)):
         raise ValueError('Color Outcome visual mode and fixed-N protocol metadata must be paired')
@@ -348,6 +358,10 @@ def audit(path, recover_truncated=False):
         if header['settings']['mode'] in (7,8,9):
             expected_state={7:'await_color_choice',8:'await_random_initial_choice',9:'await_fixed_scored_choice'}[header['settings']['mode']]
             required_state={'mode','palette_version','state','palette_index','saturation','level','words_in_step','pending_net'}
+            if palette_v2:
+                required_state.add('algorithm')
+                if not isinstance(color_mode_state,dict) or color_mode_state.get('algorithm')!='window-deviation-palette-v2':
+                    raise ValueError('unsupported palette algorithm')
             if (not isinstance(color_mode_state,dict) or color_mode_state.keys()!=required_state or
                     type(color_mode_state['mode']) is not int or
                     color_mode_state['mode']!=header['settings']['mode'] or
@@ -673,6 +687,22 @@ def audit(path, recover_truncated=False):
         max_interval_us=max(gaps,default=0),max_late_us=max((s['late_us'] for s in samples),default=0),
         statistics=statistics(32*len(samples),ones,header['direction']) if samples else None,
         interpretation='Descriptive/exploratory only unless a separately verified plan/allocation and acquisition-integrity bundle supports confirmatory analysis; no source authenticity or causal effect is established.')
+    if schema==2 and palette_v2:
+        import palette_dynamics
+        scored=palette_dynamics.score(samples,header['settings'])
+        if header['settings']['mode']==7:
+            state=scored['state']
+            scored['selection_statistics']=(color_binomial_statistics(state['selections'],
+                state['target_selections'],'two-sided') if state['selections'] else None)
+            scored['completed_statistics']=(color_binomial_statistics(state['completed'],
+                state['target_completed'],'two-sided') if state['completed'] else None)
+            for name in ('selection_statistics','completed_statistics'):
+                if scored[name]:
+                    scored[name]['method']='conditional-independent-color-label-binomial-v1'
+                    scored[name]['sampling_assumption']='uniform independent labels; no target-dependent stopping or exclusions'
+        scored['acquisition_fault']=fault
+        scored['finalization_complete']=finalization_ok
+        report['palette_score']=scored
     return report,samples
 
 

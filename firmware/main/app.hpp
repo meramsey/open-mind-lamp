@@ -34,7 +34,7 @@ struct App {
     bool led_ok = true;
     void reset_walk(double hue, const char* reason, int64_t now, const char* request_id = nullptr) {
         walk.reset(hue);
-        color_modes.reset(settings.mode);
+        color_modes.reset(settings.mode,settings);
         ++walk_reset_count;
         walk_started_us = last_walk_reset_us = now;
         std::snprintf(last_walk_reset_reason, sizeof(last_walk_reset_reason), "%s", reason);

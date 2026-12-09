@@ -72,21 +72,6 @@ int io_remove(const char* path) { return std::remove(path); }
 const oml::SessionFileOps failing_ops={io_open,io_write,io_putc,io_flush,io_sync,io_close,io_rename,io_remove};
 }
 
-namespace oml {
-cJSON* settings_json(const Settings& s) {
-    cJSON* j=cJSON_CreateObject();
-    cJSON_AddNumberToObject(j,"brightness",s.brightness); cJSON_AddNumberToObject(j,"saturation",s.saturation);
-    cJSON_AddNumberToObject(j,"sensitivity",s.sensitivity); cJSON_AddNumberToObject(j,"smoothing_ms",s.smoothing_ms);
-    cJSON_AddNumberToObject(j,"starting_hue",s.starting_hue); cJSON_AddNumberToObject(j,"sample_hz",s.sample_hz);
-    cJSON_AddNumberToObject(j,"accumulation_ms",s.accumulation_ms); cJSON_AddNumberToObject(j,"frame_hz",s.frame_hz);
-    cJSON_AddNumberToObject(j,"pixel",s.pixel); cJSON_AddNumberToObject(j,"gain_red",s.gain_red);
-    cJSON_AddNumberToObject(j,"gain_green",s.gain_green); cJSON_AddNumberToObject(j,"gain_blue",s.gain_blue);
-    cJSON_AddNumberToObject(j,"mode",static_cast<int>(s.mode)); cJSON_AddBoolToObject(j,"enabled",s.enabled);
-    cJSON_AddBoolToObject(j,"rgb_order",s.rgb_order); cJSON_AddBoolToObject(j,"channel_order_confirmed",s.channel_order_confirmed);
-    return j;
-}
-}
-
 int main(int argc,char** argv) {
     assert(argc==5);
     std::filesystem::create_directories(OML_SESSION_BASE);
@@ -313,5 +298,33 @@ int main(int argc,char** argv) {
     std::ofstream health_export(argv[4],std::ios::binary|std::ios::out|std::ios::trunc);
     health_export<<health_bytes<<health_failure.export_finalization_marker();
     health_export.close(); assert(health_export.good());
+    for(unsigned mode:{7u,8u}) {
+        health_failure.clear();
+        oml::Session palette_session; palette_session.init();
+        oml::Settings palette_settings; palette_settings.mode=static_cast<oml::Mode>(mode);
+        cJSON* palette_request=cJSON_CreateObject();
+        cJSON_AddNumberToObject(palette_request,"samples",128);
+        cJSON_AddStringToObject(palette_request,"condition","control");
+        cJSON_AddStringToObject(palette_request,"direction","high");
+        cJSON_AddStringToObject(palette_request,"protocol","synthetic palette integration");
+        cJSON_AddStringToObject(palette_request,"client_utc","2026-12-09T00:00:00Z");
+        oml::Health palette_health;
+        now_us=1000;
+        assert(palette_session.start(palette_request,palette_settings,oml::hardware_source_name,
+            palette_settings.starting_hue,palette_health.state(),provenance,false,0x1234abcd,1));
+        cJSON_Delete(palette_request);
+        for(unsigned i=0;i<128;++i) {
+            now_us=50000*(i+1);
+            const uint32_t word=i==16?0:i<65?0x000fffff:0xaaaaaaaa;
+            const bool healthy=palette_health.observe(word); assert(healthy);
+            palette_session.sample(word,now_us,0,healthy,0);
+        }
+        assert(palette_session.committed());
+        std::ifstream source(oml::Session::path);
+        std::ofstream target(std::string(argv[1])+".palette"+std::to_string(mode));
+        target<<source.rdbuf()<<palette_session.export_finalization_marker();
+        target.close(); assert(target.good());
+        palette_session.clear();
+    }
     return 0;
 }

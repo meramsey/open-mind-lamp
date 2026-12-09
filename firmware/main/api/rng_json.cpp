@@ -1,5 +1,6 @@
 #include "rng_json.hpp"
 #include "color_json.hpp"
+#include "palette_json.hpp"
 #include "storage/settings.hpp"
 #include <algorithm>
 #include <cinttypes>
@@ -10,8 +11,8 @@ static const char* trace_mode_name(Mode mode) {
     case Mode::Ambient:return "ambient"; case Mode::Walk:return "walk";
     case Mode::Breathing:return "breathing"; case Mode::Pixel:return "pixel";
     case Mode::Calibration:return "calibration"; case Mode::Activity:return "activity";
-    case Mode::Experiment:return "experiment"; case Mode::WhiteToColor:return "white_to_color_v1";
-    case Mode::Rainbow:return "rainbow_v1"; case Mode::ColorOutcome:return "color_outcome_v1";
+    case Mode::Experiment:return "experiment"; case Mode::WhiteToColor:return "white_to_color_v2";
+    case Mode::Rainbow:return "rainbow_v2"; case Mode::ColorOutcome:return "color_outcome_v1";
     }
     return "unknown";
 }
@@ -97,6 +98,7 @@ cJSON* trace_metadata_json(const TraceSnapshot& s) {
     cJSON_AddNumberToObject(palette,"level",s.color_modes.level());
     cJSON_AddNumberToObject(palette,"words_in_step",s.color_modes.words_in_step());
     cJSON_AddNumberToObject(palette,"pending_net",s.color_modes.pending_net());
+    add_palette_dynamics(palette,s.color_modes.dynamics(),s.color_modes.target_saturation());
     cJSON* checkpoint=cJSON_CreateObject();
     cJSON_AddNumberToObject(checkpoint,"event_seq",static_cast<double>(s.rng.sequence));
     cJSON_AddNumberToObject(checkpoint,"attempt_id",static_cast<double>(s.rng.attempts));
@@ -258,6 +260,8 @@ cJSON* trace_event_json(const TraceEvent& e) {
             cJSON_AddNumberToObject(item,"revision",e.revision);
         }
     }
+    if(auto* palette=cJSON_GetObjectItemCaseSensitive(item,"palette_state"))
+        add_palette_dynamics(palette,e.palette_dynamics,e.palette_target_saturation);
     return item;
 }
 cJSON* trace_json(const TraceSnapshot& s,uint64_t after) {

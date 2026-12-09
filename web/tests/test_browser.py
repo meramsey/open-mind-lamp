@@ -41,6 +41,40 @@ def device_state(color):
 
 
 class BrowserTests(unittest.TestCase):
+    def test_palette_controls_and_production_status(self):
+        build=ROOT.parent/'.tools/host-tests'
+        subprocess.run(['cmake','--build',str(build),'--target','palette_fixture'],check=True)
+        rows=[json.loads(line) for line in subprocess.check_output([str(build/'palette_fixture')],text=True).splitlines()]
+        snapshot=next(row for row in rows if row['mode']==7 and row['state']['completed']==1)
+        with sync_playwright() as p:
+            for engine in (p.chromium,p.firefox):
+                browser=engine.launch()
+                page=browser.new_page(viewport=dict(width=390,height=1000))
+                state=device_state(self.frames[5]); state['color']['mode']=7
+                state['palette']=snapshot['status']
+                settings=dict(SETTINGS,mode=7)
+                writes=[]
+                def route_api(route):
+                    path=route.request.url.split('/api/')[1]
+                    if route.request.method=='GET':
+                        return route.fulfill(json=state if path=='status' else settings)
+                    writes.append((path,route.request.post_data_json))
+                    return route.fulfill(json=dict(ok=True))
+                page.route('**/api/**',route_api)
+                page.goto(self.url)
+                page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
+                expect(page.locator('#palette-state')).to_contain_text('full activations 1')
+                page.locator('#palette-controls summary').click()
+                page.locator('[name=palette_target]').select_option('6')
+                page.locator('[name=palette_stage_net]').fill('50')
+                page.locator('#controls button').click()
+                expect(page.locator('#notice')).not_to_have_class('error')
+                self.assertEqual(writes[-1][0],'settings')
+                self.assertEqual(writes[-1][1]['palette_target'],6)
+                self.assertEqual(writes[-1][1]['palette_stage_net'],50)
+                self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
+                browser.close()
+
     @classmethod
     def setUpClass(cls):
         fixture = ROOT.parent / '.tools/host-tests/color_fixture'

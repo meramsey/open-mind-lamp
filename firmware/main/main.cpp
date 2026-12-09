@@ -84,7 +84,7 @@ extern "C" void app_main() {
                     app.last_word=word;
                     const bool healthy=app.health.observe(word);
                     const bool scored_color=app.session.scored_color_attempt();
-                    if (healthy && !scored_color) { app.walk.sample(word); app.color_modes.sample(word); }
+                    if (healthy && !scored_color) { app.walk.sample(word); app.color_modes.sample(word,acquired_at); }
                     const int color_index=app.session.sample(word,acquired_at,late+static_cast<uint64_t>(acquired_at-now),healthy,
                                        static_cast<uint64_t>(late/period));
                     if (color_index>=0) app.color_modes.choose_color(static_cast<unsigned>(color_index));

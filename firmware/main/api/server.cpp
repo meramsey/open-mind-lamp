@@ -4,6 +4,7 @@
 #include "networking/network.hpp"
 #include "duo/service.hpp"
 #include "status_route.hpp"
+#include "palette_json.hpp"
 #include "mbedtls/platform_util.h"
 #include "esp_http_server.h"
 #include "esp_app_desc.h"
@@ -202,6 +203,7 @@ static esp_err_t get(httpd_req_t* r) {
         cJSON_AddBoolToObject(j,"rng_failed",current.health.failed()); cJSON_AddBoolToObject(j,"led_ok",current.led_ok);
         cJSON_AddItemToObject(j,"network",network_status()); cJSON_AddItemToObject(j,"session",current.session.status());
         cJSON_AddItemToObject(j,"duo",duo_status(now));
+        cJSON_AddItemToObject(j,"palette",palette_status_json(current.color_modes,current.settings));
         status_response=json(r,j);
     });
     if(routed) return status_response;
@@ -235,11 +237,11 @@ static esp_err_t post(httpd_req_t* r) {
                     if (before.sample_hz!=next.sample_hz || before.accumulation_ms!=next.accumulation_ms ||
                         before.sensitivity!=next.sensitivity) ++app->sampling_revision;
                     if (before.frame_hz!=next.frame_hz) ++app->frame_revision;
-                    if (before.mode!=next.mode) app->color_modes.reset(next.mode);
+                    if (palette_changed(before,next)) app->color_modes.reset(next.mode,next);
                     app->settings=next; ++app->revision;
                     app->rng.settings_changed(next,app->health.words,now,app->revision,
                                               before.sensitivity,applied.committed_pending,
-                                              before.mode!=next.mode,app->color_modes);
+                                               palette_changed(before,next),app->color_modes);
                     ok=true;
                 }
             }

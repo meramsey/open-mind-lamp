@@ -10,6 +10,11 @@ import math
 import os
 from pathlib import Path
 import sys
+try:
+    import palette_dynamics
+except ModuleNotFoundError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import palette_dynamics
 
 PALETTE_V1=(0.0,28.0,55.0,120.0,180.0,240.0,275.0,315.0)
 HEALTH_ALGORITHM='health-v1-lsb-window-1024-run-64-balance-384-640'
@@ -27,12 +32,22 @@ def close(a,b,tol=1e-7):
 def wrap(hue): return hue%360.0
 
 
-def palette_reset(mode):
-    return {'mode':mode,'index':-1,'level':0,'words':0,'net':0,
-            'target':0.0,'rendered':0.0,'saturation':0.0}
+def palette_reset(mode, settings=None):
+    state={'mode':mode,'index':-1,'level':0,'words':0,'net':0,
+           'target':0.0,'rendered':0.0,'saturation':0.0}
+    if settings and 'palette_window_words' in settings:
+        state.update(dynamics=palette_dynamics.initial(), target_saturation=0.0,
+                     protocol=palette_dynamics.validate(settings))
+    return state
 
 
 def check_palette_state(state,record):
+    if 'dynamics' in state:
+        require(record.get('algorithm')==palette_dynamics.ALGORITHM,
+                'unsupported palette algorithm')
+        require(record.get('dynamics')==state['dynamics'],'palette dynamics differs from replay')
+        require(close(record['target_saturation'],state['target_saturation']),
+                'palette saturation target differs from replay')
     fields=(('index','index'),('level','level'),('words_in_step','words'),
             ('pending_net','net'),('target_hue','target'),('rendered_hue','rendered'),
             ('saturation','saturation'))
@@ -45,6 +60,13 @@ def check_palette_state(state,record):
 
 def palette_sample(state,word,reason=''):
     mode=state['mode']
+    if mode in (7,8) and 'dynamics' in state:
+        d=state['dynamics']
+        palette_dynamics.sample(d,word,mode,state['protocol'])
+        state.update(index=d['index'],level=d['stage'],words=d['words'],net=d['net'])
+        if d['index']>=0: state['target']=PALETTE_V1[d['index']]
+        state['target_saturation']=0 if d['index']<0 else .25*d['stage'] if mode==7 else 1.0
+        return
     if reason=='fixed_color_scored_word':
         require(mode==9,'fixed color scored-word disposition outside Color Outcome mode')
         index=word&7
@@ -156,6 +178,11 @@ def init_state(checkpoint):
         'level':palette_input['level'],'words':palette_input['words_in_step'],
         'net':palette_input['pending_net'],'target':palette_input['target_hue'],
         'rendered':palette_input['rendered_hue'],'saturation':palette_input['saturation']}
+    if 'palette_window_words' in state['settings']:
+        require(palette_input.get('algorithm')==palette_dynamics.ALGORITHM,'unknown palette algorithm')
+        state['palette'].update(dynamics=dict(palette_input['dynamics']),
+            protocol=palette_dynamics.validate(state['settings']),
+            target_saturation=palette_input['target_saturation'])
     last_frame=checkpoint['last_transmitted_frame']
     state['checkpoint_frame_valid']=verify_checkpoint_frame(checkpoint)
     state['last_frame_id']=last_frame['frame_id']
@@ -184,7 +211,7 @@ def replay_events(events,state):
                 bits=health['window_bits'],ones_window=health['window_ones'],last_valid=health['last_valid'],
                 last_bit=health['last_bit'],failed=health['failed'])
             state['attempt_id']=event['attempt_id']; state['settings']=event['settings']
-            state['revision']=event['revision']; state['palette']=palette_reset(state['settings']['mode'])
+            state['revision']=event['revision']; state['palette']=palette_reset(state['settings']['mode'],state['settings'])
             check_palette_state(state['palette'],event['palette_state'])
         elif kind=='settings':
             require(event['sample_id']==state['health']['words'],'settings event sample cursor mismatch')
@@ -197,7 +224,7 @@ def replay_events(events,state):
                 require(close(event['previous_sensitivity'],old['sensitivity']),'pending commit used wrong prior sensitivity')
             require(event['revision']==state['revision']+1,'settings revision sequence gap')
             state['revision']=event['revision']; state['settings']=new
-            if event['palette_reset']: state['palette']=palette_reset(new['mode'])
+            if event['palette_reset']: state['palette']=palette_reset(new['mode'],new)
             check_palette_state(state['palette'],event['palette_state'])
         elif kind=='rejected':
             require(event['attempt_id']==state['attempt_id'],'rejected read attempt sequence gap')
@@ -233,9 +260,12 @@ def replay_events(events,state):
                 require(state['settings']['mode']==9,'fixed color word allocated outside mode 9')
                 require(event['color_index']==(word&7),'scored color index differs from fixed low-three-bit mapping')
                 state['palette'].update(index=word&7,target=PALETTE_V1[word&7],level=1,words=0,net=0,saturation=.25)
+                if 'dynamics' in state['palette']: state['palette']['target_saturation']=.25
             elif event['healthy']:
                 require(reason=='','healthy ordinary word was skipped without declared reason')
                 palette_sample(state['palette'],word)
+                if state['settings']['mode']==9 and 'dynamics' in state['palette']:
+                    state['palette']['target_saturation']=state['palette']['saturation']
             else:
                 require(reason=='health_failure','health-triggering word was not explicitly marked')
             if expected_applied:
@@ -274,6 +304,10 @@ def replay_events(events,state):
                 pd=(palette['target']-palette['rendered']+180)%360-180
                 pa=1 if smoothing<=0 else -math.expm1(-step['dt_ms']/smoothing)
                 palette['rendered']=wrap(palette['rendered']+pd*pa)
+                if settings['mode'] in (7,8) and 'dynamics' in palette:
+                    palette['saturation']+=(palette['target_saturation']-palette['saturation'])*pa
+                    if settings['mode']==8 and palette['index']<0:
+                        palette['saturation']=0.0
                 require(close(palette['rendered'],event['palette_state']['rendered_hue']),
                         'palette hue interpolation does not replay')
             check_palette_state(state['palette'],event['palette_state'])
@@ -301,7 +335,7 @@ def reset_state(event):
             last_bit=health['last_bit'],failed=health['failed']),
         'attempt_id':event['attempt_id'],'last_event_seq':event['seq']-1,
         'last_at_us':event['at_us']-1,'settings':event['settings'],'revision':event['revision'],
-        'palette':palette_reset(event['settings']['mode']),'last_frame_id':0,
+        'palette':palette_reset(event['settings']['mode'],event['settings']),'last_frame_id':0,
         'accepted':0,'rejected':0,'commits':0,'frames':0,'transmission_failures':0,'event_count':0}
     check_palette_state(state['palette'],event['palette_state'])
     return state

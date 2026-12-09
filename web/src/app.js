@@ -36,7 +36,8 @@ function setForm(settings) {
   updateOutputs();
 }
 function updateOutputs() {
-  for (const input of document.querySelectorAll('input[type=range]')) input.nextElementSibling.textContent = input.value;
+    for (const input of document.querySelectorAll('input[type=range]')) input.nextElementSibling.textContent = input.value;
+    $('palette-controls').hidden=![7,8].includes(Number($('controls').elements.namedItem('mode').value));
 }
 function colorAge() {
   if (!current?.color || !token) { $('color-age').textContent = 'No current color snapshot'; return; }
@@ -95,7 +96,7 @@ function showState(state) {
   if (rng) {
     const modes = ['Fixed ambient', 'Random Walk', 'Walk + timed breathing brightness',
       'Walk + single pixel', 'Fixed manual calibration', 'Walk + RNG activity mask', 'Fixed experiment status',
-      'White-to-Color v1', 'Rainbow v1', 'Fixed-N eight-way color outcome'];
+       'White-to-Color v2', 'Rainbow v2', 'Fixed-N eight-way color outcome'];
     $('rng-mode').textContent = state.calibration.active ? 'Guided calibration overrides the walk display.' :
       `${modes[color.mode]}${!color.lit_pixels ? ' · output is black' : ''}. Use Random Walk (mode 1), LEDs enabled, for the live causality test.`;
     const values = {
@@ -120,6 +121,23 @@ function showState(state) {
       dt.textContent = key; dd.textContent = value; return [dt, dd];
     }));
   } else $('rng-mode').textContent = 'Live RNG diagnostics require firmware 0.2.1 or later.';
+  const palette=state.palette;
+  const names=['red','orange','yellow','green','cyan','blue','purple','magenta'];
+  const transitions=['none','initial color','activation','stage up','stage down','full color',
+    'return to white','clockwise','counterclockwise','white flash','direct-leap arrival'];
+  if(palette?.dynamics && [7,8].includes(color.mode)) {
+    const d=palette.dynamics;
+    const age=palette.color_since_us?Math.max(0,state.uptime_s-palette.color_since_us/1e6).toFixed(1):'—';
+    $('palette-state').textContent=`${names[palette.index] || 'white'} · target ${names[palette.target_index]} · ${age} s in color · stage ${palette.level}/4 · last window z=${palette.deviation_z.toFixed(2)} · selections ${d.selections} (${d.target_selections} target) · full activations ${d.completed} · returns to white ${d.returns} · steps ${d.steps} · displacement ${45*d.displacement_steps}° · direct leaps ${d.leaps}`;
+    $('palette-history').replaceChildren(...palette.history.map(event => {
+      const li=document.createElement('li');
+      li.textContent=`${(event.at_us/1e6).toFixed(2)} s uptime · ${transitions[event.kind]} · ${names[event.index] || 'white'} · stage ${event.stage} · sample ${event.sample}`;
+      return li;
+    }));
+  } else {
+    $('palette-state').textContent='Choose White-to-Color or Rainbow for palette scoring.';
+    $('palette-history').replaceChildren();
+  }
   const s = state.session;
   const integrity = s.acquisition_fault ? ` · INTEGRITY FAULT: ${s.rejected_reads} rejected reads, ${s.missed_slots} missed slots${s.acquisition_recovered ? ' · source recovered; fault remains latched' : ''}` : '';
   const finalization = s.schema === 2 && !s.committed && s.available ? ' · incomplete finalization; retain for diagnosis' : '';

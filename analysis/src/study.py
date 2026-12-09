@@ -130,6 +130,7 @@ def validate_plan(plan):
         nonempty(apparatus[key],f'apparatus.{key}')
     if not isinstance(apparatus['settings'],dict) or not apparatus['settings']:
         raise ValueError('apparatus.settings must be a complete settings object')
+    analyze.validate_settings(apparatus['settings'],max_mode=9)
     color_plan=plan['color_outcome']
     if plan['primary_outcome']=='direction_adjusted_bit_fraction':
         if color_plan is not None or apparatus['settings'].get('mode')==9:
@@ -650,6 +651,7 @@ def verify_bundle(bundle):
         'firmware_build_identities':[firmware_identities[k] for k in sorted(firmware_identities)],
         'export_sha256':{slot:next(e['details']['export_sha256'] for e in reversed(events[slot]) if e['event']=='completed') for slot in trial_reports},
         'session_accounting':{slot:{'condition':assignments[slot]['condition'],
+            'palette_score':report.get('palette_score'),
             'direction':assignments[slot]['direction'],'block':assignments[slot]['block'],
             'reason':report['reason'],'raw_samples':report['count'],'planned_samples':report['planned_samples'],
             'attempts':report['attempts'],'rejected_reads':report['rejected_reads'],
