@@ -2,14 +2,14 @@
 
 ## Software candidate
 
-Version `0.3.0-dev.3` is the current development candidate. The attached Solo is
+Version `0.3.0-dev.4` is the current development candidate. The attached Solo is
 still running 0.2.1; its saved RGB/GRB calibration remains in use. The current
 candidate has not been flashed. The board's PCB revision is unmarked.
 
 Local checks for the current source:
 
-- `./tools/test.sh`: 6 native UBSan CTest targets and 55 Python tests.
-- `./tools/test-web.sh`: 10 Chromium/Firefox desktop/mobile workflows.
+- `./tools/test.sh`: 7 native UBSan CTest targets and 62 Python tests.
+- `./tools/test-web.sh`: 11 Chromium/Firefox desktop/mobile workflows.
 - CMake 4.5.1 and 3.31.10 isolated configure/build/CTest runs.
 - Enclosure mesh/manifest validation, source-package round trips and 5 packaging tests.
 - ESP-IDF 6.1 firmware build, Python compilation, `node --check` and ShellCheck.
@@ -51,6 +51,16 @@ an advancing target/rendered hue and successful red commands in that interval.
 Those snapshots did not reconstruct the earlier walk history.
 
 ## Physical acceptance sequence
+
+For the palette candidate, additionally verify initial white, all eight colors,
+four-stage activation/retreat, clockwise/counterclockwise wraparound and a direct
+leap's capped white command. Use the recorded deviation and history to distinguish
+logical transitions from the smoothed physical output. Confirm changes in frame
+rate do not change sampled transitions. Verify target, thresholds and calibration
+persist after reboot, and run/export/replay a session in each palette mode.
+Measure current/temperature during white flashes at the intended brightness and
+gain settings. Deterministic test streams are host-only; do not inject them into
+production acquisition. Rare transitions may require extended physical observation.
 
 Run this sequence only after the operator separately authorizes deployment and
 physical access. Preserve existing settings, calibration, trials and backups.

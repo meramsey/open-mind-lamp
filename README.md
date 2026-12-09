@@ -10,9 +10,9 @@ no Internet connection.
 The optional experiment recorder saves fixed-budget intention and matched-control
 sessions for offline analysis.
 
-## Status: 0.3.0-dev.3 software-validation candidate
+## Status: 0.3.0-dev.4 hardware-validation candidate
 
-Development version `0.3.0-dev.3` builds with pinned **ESP-IDF 6.1** and passes the
+Development version `0.3.0-dev.4` builds with pinned **ESP-IDF 6.1** and passes the
 host and browser suites. The attached Solo remains on firmware 0.2.1; its saved
 color calibration is preserved. The physical PCB revision is unmarked. The
 development image has not been flashed. See [validation](docs/validation.md) for
@@ -50,6 +50,13 @@ packager to create complete source and print archives.
   [validation](docs/validation.md).
 
 ## Features
+
+- Handbook-style White-to-Color with four deviation stages, fading back to white,
+  and fresh eight-way outcomes; Rainbow with thresholded neighboring steps and
+  rare white-flash/direct leaps. Tune their open parameters in the browser.
+- Palette transition history and offline scoring from recorded raw words, with
+  exact window probabilities and seeded null simulation. See the
+  [original feature comparison](docs/original-mind-lamp-feature-parity.md).
 
 - 64 LEDs as one ambient light; random walk, breathing, pixel, calibration,
   RNG activity, experiment status, and versioned White-to-Color/Rainbow palette modes.

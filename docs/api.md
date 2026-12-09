@@ -112,6 +112,21 @@ samples. The API output is the command sent to the LEDs.
 
 ## Live RNG diagnostics (API schema 2)
 
+`/api/status.palette` reports algorithm `window-deviation-palette-v2`, current and
+target indices, stage, rendered/target saturation, last-window standardized
+deviation, color-entry uptime and a bounded 16-transition history. `dynamics`
+contains accepted-sample counters, selections/full activations/targets, returns,
+steps/leaps, unwrapped displacement and first-event sample indices.
+
+The settings patch accepts integer `palette_window_words` (1–1024),
+`palette_stage_net` (even, at least 2), `palette_stage_increment` (even, nonnegative),
+`palette_leap_net` (even, greater than stage threshold), `palette_white_words`
+(1–1024) and `palette_target` (0–7). All stage/leap thresholds must fit in
+`32*palette_window_words`; stage increment is at most eight times the window word
+count. Defaults are 16, 48, 16, 96, 16 and 0 respectively. Changing one of these
+fields resets only the palette sequence and records a settings boundary; normal
+brightness/smoothing changes preserve it. Active trials reject settings changes.
+
 `/api/status.rng` adds source/readiness, successful acquisition count, readiness
 rejection count, latest unsigned word/hex, ones/zeros/net, whether applied, acquisition
 timestamp/age, current window ID/sample count/net/pending degrees, last commit

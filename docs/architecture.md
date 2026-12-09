@@ -38,6 +38,13 @@ under lock and streams it outside the lock; the host collector/replayer uses thi
 record for independent display reconstruction. The dashboard uses its existing
 status poll. Diagnostic traces are separate from experiment records.
 
+The v2 palette state includes the deviation-window accumulator, logical stage,
+selection/leap phases and score counters in every trace checkpoint. The bounded
+event struct is at most 800 bytes (50 KiB for 64 entries). `/api/status` reports a
+separate last-16-transition history; it is a live view, while session exports
+reconstruct complete histories from raw samples. Palette evolution and health
+monitoring remain independent of frame rate and browser polling.
+
 ## Modules
 
 - `lighting/core.*`: portable settings validation, HSV conversion, random walk,

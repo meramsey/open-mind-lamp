@@ -1,7 +1,7 @@
 # Versioned palette modes
 
 The continuous `Random color walk` (mode 1) is unchanged. Modes 7 and 8 use the
-published palette below for decorative activation; mode 9 is the separate scored
+published palette below with deviation-driven transitions; mode 9 is the separate fixed-budget
 eight-way protocol. All modes use the standard brightness, gamma, channel order
 and saved calibration settings.
 
@@ -25,39 +25,50 @@ Palette hues are not evenly spaced. The numerical table in
 the low three bits of a 32-bit SDK word; under uniform words, this mapping is
 unbiased because eight divides 2^32 exactly.
 
-## White-to-Color v1 (mode 7)
+## White-to-Color v2 (mode 7)
 
 ```text
 WHITE_START (saturation 0)
-  -> next valid SDK word selects one of 8 indices
-  -> level 1 (0.25 saturation) for 16 accepted words
-  -> level 2 (0.50) for 16 accepted words
-  -> level 3 (0.75) for 16 accepted words
-  -> level 4 (1.00) for 16 accepted words
-  -> WHITE_RETURN (saturation 0)
-  -> next valid word starts a new choice
+  -> qualifying deviation window
+  -> independent next word selects one of eight colors, stage 1 (0.25)
+  -> qualifying windows advance to stages 2 (0.50), 3 (0.75), 4 (1.00)
+  -> unsuccessful windows retreat one stage
+  -> WHITE_RETURN at stage 0, then wait for another qualifying window
 ```
 
-The display saturation is each listed activation level multiplied by the user's
-configured saturation. Choice/activation advances on accepted acquisition words,
-not animation frames or elapsed-time deadlines. A reset/boot returns to white and
-starts a fresh choice; settings changes that do not change mode preserve the
-current palette state. No flashes or random timing are required.
+Stage saturation is multiplied by the user's saturation setting and smoothed on
+the animation clock. The default thresholds are absolute net-bit deviations of
+48, 64, 80 and 96 over disjoint 16-word windows. At stage four, another qualifying
+window holds full color. Color selection words are separate from deviation words.
+Counters distinguish selected colors from full activations and count a completed
+excursion once, even when it revisits stage four.
 
-## Rainbow v1 (mode 8)
+## Rainbow v2 (mode 8)
 
-The first valid word selects a random initial index. Each following group of 16
-accepted words sums the same `net_bits(word)` contributions (`2*popcount-32`):
-positive moves one index clockwise, negative one index counterclockwise, and a
-zero tie holds. Both directions wrap modulo eight. The target moves directly to
-the adjacent palette hue; the ordinary smoothing setting interpolates display
-frames. Decisions use acquisition-word groups; animation remains on the separate
-frame clock. There is no white-flash step.
+The first accepted word selects the initial index. Each following 16-word window
+sums `2*popcount(word)-32`. A positive deviation of at least 48 moves one position
+counterclockwise; a negative deviation of at most -48 moves clockwise. Smaller
+deviations hold. Both directions wrap modulo eight.
 
-White-to-Color and Rainbow decisions share acquisition words with the ordinary
-walk. Their choices and frames are correlated; they are not mode-9 binomial trials.
-Session exports do not store every rendered frame; the separate live display trace
-records render timing and transmission events for offline replay.
+An absolute deviation of at least 96 takes precedence: the command flashes white
+at the existing brightness/gain limits, holds for 16 accepted words, then uses an
+independent word for a new palette position. The new color fades in. Ordinary hue
+transitions take the shortest circular path. Signed angular displacement counts
+adjacent steps at 45° per index; direct leaps are separate events.
+
+The six `palette_*` settings configure windows, stage thresholds/increments, leap
+threshold, white hold and target. Apply Settings preserves the continuous walk
+and RNG health; changing the mode or these protocol parameters starts a fresh
+palette sequence. Brightness, frame rate and smoothing adjustments preserve it.
+Trials lock settings. Sampling, accumulation and rendering remain separate clocks.
+
+Schema-2 exports identify `window-deviation-palette-v2` and include its settings.
+Offline analysis derives transitions and scores from the raw words and actual
+timestamps. The display trace additionally records frame and transmission events.
+Version-1 archived traces remain replayable with their original word-count rules.
+See the [handbook comparison](original-mind-lamp-feature-parity.md) for undisclosed
+original parameters and intentional deviations, and [statistics](statistics.md)
+for exact window probabilities and correlated-trajectory simulations.
 
 ## Fixed-N Color Outcome v1 (mode 9)
 

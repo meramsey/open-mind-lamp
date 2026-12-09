@@ -1,5 +1,66 @@
 # Getting started
 
+## Hardware-validation candidate deployment
+
+Candidate `0.3.0-dev.4` keeps the existing 4 MB partition layout: NVS at `0x9000`
+(24 KiB), PHY at `0xf000`, application at `0x10000` (3008 KiB), and sessions at
+`0x300000` (1 MiB). Saved channel calibration and Wi-Fi retain their existing keys;
+palette settings add fields to `settings_v1`. No storage migration is required.
+
+Before deploying, export and verify the current trial, stop any active session,
+and retain the existing full-flash backup. Do not initialize or erase storage.
+The following commands are for an operator-authorized deployment, not part of
+candidate preparation. Select the exact candidate directory from its manifest:
+
+```bash
+set -e
+cd /home/mike/Documents/dev/open-mind-lamp
+export IDF_TOOLS_PATH=/home/mike/.espressif
+source .tools/esp-idf/export.sh
+read -r -p 'Verified candidate directory: ' CANDIDATE
+(cd "$CANDIDATE" && sha256sum -c SHA256SUMS.txt)
+export OML_PORT=/dev/ttyACM0
+IDENTITY=$(python tools/device.py --identity-only)
+./tools/backup-firmware.sh
+python tools/device.py --probe
+read -r -p 'Confirm the intended Solo board; type FLASH SOLO: ' CONFIRM
+if [ "$CONFIRM" = 'FLASH SOLO' ]; then
+  test "$(python tools/device.py --identity-only)" = "$IDENTITY"
+  python -m esptool --chip esp32s3 --port "$OML_PORT" write-flash 0x10000 "$CANDIDATE/open-mind-lamp.bin"
+fi
+```
+
+The application-only write leaves NVS, the bootloader, partition table and session
+partition untouched. Use this procedure only for the existing Solo with the
+matching partition layout and ESP-IDF 6.1 bootloader. Check the candidate manifest
+before applying it to another board. Refresh the browser after reboot and check
+the firmware version and saved calibration. Follow [hardware acceptance](validation.md).
+
+### Recovery from a verified backup
+
+Keep the lamp's existing full 4 MB backup and its `.sha256` file private. A full
+restore replaces settings and trials with their backup-time versions. Export newer
+trials before recovery whenever possible. An older application may reject the new
+palette fields, so downgrading only the application is not a preservation-safe
+substitute for restoring the matched backup.
+
+```bash
+set -e
+read -r -p 'Existing verified full-flash backup path: ' BACKUP
+sha256sum -c "$BACKUP.sha256"
+test "$(stat -c %s "$BACKUP")" -eq 4194304
+read -r -p 'Restore backup-time settings and trials; type RESTORE SOLO: ' CONFIRM
+if [ "$CONFIRM" = 'RESTORE SOLO' ]; then
+  test "$(python tools/device.py --identity-only)" = "$IDENTITY"
+  python -m esptool --chip esp32s3 --port "$OML_PORT" write-flash 0x0 "$BACKUP"
+fi
+```
+
+Stop if checksum or size verification fails. Do not issue `erase-flash`, replace
+backups, or provision new credentials as a recovery shortcut. If the application
+cannot enter download mode, use the board's BOOT/RESET sequence only after the
+operator authorizes physical recovery.
+
 ## Parts and host
 
 - Waveshare **ESP32-S3-Matrix** (not another S3 matrix board), data-capable USB-C

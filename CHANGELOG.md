@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.0-dev.4 — handbook-style palette candidate
+
+- Replace White-to-Color word-count progression with configurable deviation
+  windows, four sustained stages, retreat to white and independent color choices.
+- Add thresholded high/low Rainbow movement, white flashes and independent direct
+  leaps; keep hue wraparound, brightness limits and saved RGB calibration.
+- Record the versioned algorithm and parameters in schema-2 exports; independently
+  replay palette scores, acquisition-time transitions and transmitted frames.
+- Add exact window null probabilities, seeded full-state Monte Carlo distributions,
+  live palette history, target selection and mode-specific controls.
+- Preserve legacy palette replay and the separate fixed-N color endpoint. Document
+  the Version 0.9 handbook comparison, open parameters and deployment acceptance.
+
 ## 0.3.0-dev.3 — route, Duo epoch and audit integration
 
 - Route authenticated `/api/duo` and `/api/status` responses through one

@@ -1,5 +1,44 @@
 # Random walk and statistics
 
+## Deviation-driven palette scoring
+
+Modes 7 and 8 use `window-deviation-palette-v2`. For `w` independent fair 32-bit
+words, the exact probability of an absolute net threshold `T` is
+`sum(C(32*w,k), abs(2*k-32*w)>=T) / 2^(32*w)`. The analyzer evaluates the integer
+binomial recurrence before converting the result to a float. These are individual
+window probabilities, not significance levels for an entire repeatedly monitored
+trajectory.
+
+White-to-Color reports selections, target selections, full activations (once per
+excursion), target full activations, maximum stage, returns to white, and first
+activation/target times. Selection words are disjoint from deviation words.
+Conditional binomial p=1/8 tails apply to independent uniform labels when the
+sampling/stopping and eligibility rules do not depend on the target label. The
+analyzer reports them descriptively; optional stopping on a desired color changes
+the sampling model. Zero observed arrivals have a null time, not a zero duration.
+
+Rainbow reports signed adjacent displacement, step/leap counts, target arrival and
+all transition times. One adjacent index is 45° on the abstract eight-way wheel;
+HSV hue angles are not evenly spaced. Leaps do not contribute an invented angular
+path. For each window, `P(leap)=tail(T_leap)`, each directional step has probability
+`(tail(T_step)-tail(T_leap))/2`, and a hold has probability `1-tail(T_step)`.
+
+Generate correlated-trajectory null distributions with:
+
+```sh
+python3 analysis/src/palette_dynamics.py --mode 8 --words 4096 --repetitions 1000 --seed 12345 > rainbow-null.json
+```
+
+Use `--settings settings.json` for a recorded configuration. Output records the
+algorithm, SplitMix64-low32 generator, seed, budget, individual outcomes and
+histograms. Simulations start with fresh health state, include the production
+run/window health stopping rules and retain failed replicates. Time is measured
+in accepted samples; first-event zero denotes censoring. Acquisition jitter/fault
+delays require the actual exported timestamps, not division by a nominal rate.
+Frames and consecutive Rainbow arrivals are correlated and are never independent
+binomial trials. Locked bit studies retain their predeclared primary endpoint;
+palette summaries appear separately in per-session accounting.
+
 ## Measurement and random walk
 
 For each 32-bit unmodified SDK RNG word `w_i` returned by the application, define

@@ -2,6 +2,15 @@
 
 ## Experimental design
 
+To record a handbook-style session, choose White-to-Color or Rainbow, set the
+target and deviation parameters, then start a fixed word-budget trial. Export and
+run `python3 analysis/src/analyze.py trial.ndjson`; `palette_score` includes the
+versioned parameters, derived transition history, target/full-activation counts,
+returns, displacement and actual acquisition-time durations. Rejected attempts and
+faults remain in the session integrity record. Mode 9 remains the distinct fixed-N
+eight-way protocol. For allocated bit trials, lock the palette settings in the
+apparatus plan; palette metrics are secondary outputs, not a replacement endpoint.
+
 The recorder saves raw SDK RNG words, session settings, health state, timing,
 allocation references and acquisition faults. Confirmatory analysis depends on the
 predeclared protocol, source assumptions and complete records. The handbook's
