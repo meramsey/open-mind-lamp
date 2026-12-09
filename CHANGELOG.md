@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0-dev.5 — legacy recording recovery
+
+- Recover completed schema-1 recordings without inventing schema-2 timestamps or
+  finalization metadata; retain the original reason, identity and sample counters.
+- Validate the bounded record stream and its footer totals before reporting a
+  finalized recording. Keep partial, truncated and corrupt records exportable but
+  uncommitted, and retain schema-2 timestamp/attempt/I/O requirements.
+- Exercise the production reader across simulated reboots and independently
+  analyze exported synthetic records. Recovery never rewrites stored records.
+- Partition layout, NVS keys, calibration and Wi-Fi configuration are unchanged.
+  Development candidate only; no hardware deployment or release publication.
+
 ## 0.3.0-dev.4 — handbook-style palette candidate
 
 - Replace White-to-Color word-count progression with configurable deviation

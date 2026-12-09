@@ -126,50 +126,91 @@ static uint32_t recover_header_schema(const char* filename) {
     cJSON_Delete(header);
     return result;
 }
-static bool recover_terminal_footer(const char* filename,uint32_t schema) {
+struct RecoveredSession {
+    uint32_t count=0, planned=0;
+    uint64_t ones=0, attempts=0;
+    char id[33]{}, reason[32]{};
+};
+static bool recovered_integer(const cJSON* value,double maximum=9007199254740991.0) {
+    return cJSON_IsNumber(value) && std::isfinite(value->valuedouble) &&
+        value->valuedouble>=0 && value->valuedouble<=maximum &&
+        std::floor(value->valuedouble)==value->valuedouble;
+}
+static bool recover_terminal_footer(const char* filename,uint32_t schema,RecoveredSession& recovered) {
     FILE* file=std::fopen(filename,"rb");
     if(!file) return false;
-    bool valid=false;
-    if(std::fseek(file,0,SEEK_END)==0) {
-        const long end=std::ftell(file);
-        if(end>1 && std::fseek(file,end-1,SEEK_SET)==0 && std::fgetc(file)=='\n') {
-            long start=end-2;
-            while(start>=0) {
-                if(std::fseek(file,start,SEEK_SET)!=0) break;
-                if(std::fgetc(file)=='\n') { ++start; break; }
-                --start;
-            }
-            if(start<0) start=0;
-            const long length=(end-1)-start;
-            if(length>0 && length<2048 && std::fseek(file,start,SEEK_SET)==0) {
-                char line[2048]{};
-                if(std::fread(line,1,static_cast<size_t>(length),file)==static_cast<size_t>(length)) {
-                    cJSON* footer=cJSON_ParseWithOpts(line,nullptr,true);
-                    const auto* type=footer?cJSON_GetObjectItemCaseSensitive(footer,"type"):nullptr;
-                    const auto* count=footer?cJSON_GetObjectItemCaseSensitive(footer,"count"):nullptr;
-                    const auto* ones=footer?cJSON_GetObjectItemCaseSensitive(footer,"ones"):nullptr;
-                    const auto* reason=footer?cJSON_GetObjectItemCaseSensitive(footer,"reason"):nullptr;
-                    const auto* end_us=footer?cJSON_GetObjectItemCaseSensitive(footer,"end_us"):nullptr;
-                    const auto* attempts=footer?cJSON_GetObjectItemCaseSensitive(footer,"attempts"):nullptr;
-                    const auto* io_failed=footer?cJSON_GetObjectItemCaseSensitive(footer,"io_failed"):nullptr;
-                    const bool common=cJSON_IsObject(footer) && unique_recovered_keys(footer) &&
-                        cJSON_IsString(type) && std::strcmp(type->valuestring,"footer")==0 &&
-                        cJSON_IsNumber(count) && count->valuedouble>=0 &&
-                        std::floor(count->valuedouble)==count->valuedouble &&
-                        cJSON_IsNumber(ones) && ones->valuedouble>=0 &&
-                        std::floor(ones->valuedouble)==ones->valuedouble &&
-                        cJSON_IsString(reason) && reason->valuestring[0] && cJSON_IsNumber(end_us);
-                    const bool schema2=schema!=2 ||
-                        (cJSON_IsNumber(attempts) && attempts->valuedouble>=count->valuedouble &&
-                         std::floor(attempts->valuedouble)==attempts->valuedouble &&
-                         cJSON_IsFalse(io_failed));
-                    valid=common && schema2;
-                    cJSON_Delete(footer);
-                }
-            }
+    bool valid=true, header=false, footer=false, unhealthy=false, color=false;
+    double start_us=0,last_us=0;
+    RecoveredSession result;
+    // Validate the bounded stream, not just its last line: a valid footer cannot
+    // turn missing/corrupt samples into a completed recording. Never rewrite it.
+    char line[4096];
+    while (valid) {
+        size_t used=0; int ch=EOF;
+        while (used<sizeof(line)-1 && (ch=std::fgetc(file))!=EOF && ch!='\n') {
+            if (!ch) { valid=false; break; }
+            line[used++]=static_cast<char>(ch);
         }
+        if (ch==EOF && !used) break;
+        if (!valid || ch!='\n' || footer) { valid=false; break; }
+        line[used]=0;
+        cJSON* record=cJSON_ParseWithOpts(line,nullptr,true);
+        const auto get=[&](const char* key){ return cJSON_GetObjectItemCaseSensitive(record,key); };
+        const auto* type=get("type");
+        valid=cJSON_IsObject(record) && unique_recovered_keys(record) && cJSON_IsString(type);
+        if (valid && !header) {
+            const auto* planned=get("planned_samples"); const auto* id=get("id");
+            valid=!std::strcmp(type->valuestring,"header") && recovered_integer(planned,UINT32_MAX) &&
+                planned->valuedouble>0 && recovered_integer(get("start_us")) &&
+                cJSON_IsString(id) && std::strlen(id->valuestring)==16;
+            if (valid) {
+                result.planned=static_cast<uint32_t>(planned->valuedouble);
+                std::strcpy(result.id,id->valuestring); start_us=get("start_us")->valuedouble;
+                color=schema==2 && cJSON_IsObject(get("color_outcome")); header=true;
+            }
+        } else if (valid && !std::strcmp(type->valuestring,"sample")) {
+            const auto* word=get("word"); const auto* time=get("t_us");
+            valid=!unhealthy && result.count<result.planned && recovered_integer(get("i"),UINT32_MAX) &&
+                get("i")->valuedouble==result.count && recovered_integer(word,UINT32_MAX) &&
+                recovered_integer(time) && time->valuedouble>=last_us &&
+                recovered_integer(get("late_us")) && cJSON_IsBool(get("healthy")) &&
+                cJSON_GetArraySize(record)==(schema==1?6:8);
+            if (valid && schema==2) valid=recovered_integer(get("attempt_i")) &&
+                get("attempt_i")->valuedouble>=result.count && recovered_integer(get("missed_slots"));
+            if (valid) {
+                ++result.count; result.ones+=__builtin_popcount(static_cast<uint32_t>(word->valuedouble));
+                last_us=time->valuedouble; unhealthy=cJSON_IsFalse(get("healthy"));
+            }
+        } else if (valid && !std::strcmp(type->valuestring,"footer")) {
+            const auto* reason=get("reason");
+            valid=recovered_integer(get("count"),UINT32_MAX) && get("count")->valuedouble==result.count &&
+                recovered_integer(get("ones")) && get("ones")->valuedouble==result.ones &&
+                cJSON_IsString(reason) && std::strlen(reason->valuestring)<sizeof(result.reason);
+            if (valid) valid=!std::strcmp(reason->valuestring,"completed") ||
+                !std::strcmp(reason->valuestring,"user_stopped") ||
+                !std::strcmp(reason->valuestring,"health_failure") ||
+                !std::strcmp(reason->valuestring,"entropy_unavailable");
+            // Schema 1 never recorded end_us, attempts, or durable-finalization metadata.
+            if (valid && schema==1) valid=cJSON_GetArraySize(record)==4;
+            if (valid && schema==2) valid=recovered_integer(get("end_us")) &&
+                get("end_us")->valuedouble>=start_us+last_us && recovered_integer(get("attempts")) &&
+                get("attempts")->valuedouble>=result.count && cJSON_IsFalse(get("io_failed"));
+            if (valid) {
+                result.attempts=schema==2?static_cast<uint64_t>(get("attempts")->valuedouble):0;
+                valid=std::strcmp(reason->valuestring,"completed") ||
+                    (!unhealthy && (color?result.attempts:result.count)==result.planned);
+                if (schema==1) valid=valid && (unhealthy==!std::strcmp(reason->valuestring,"health_failure"));
+                std::strcpy(result.reason,reason->valuestring); footer=true;
+            }
+        } else if (valid) {
+            valid=schema==2 && (!std::strcmp(type->valuestring,"event") ||
+                !std::strcmp(type->valuestring,"color_choice"));
+        }
+        cJSON_Delete(record);
     }
+    valid=valid && header && footer && !std::ferror(file);
     std::fclose(file);
+    if (valid) recovered=result;
     return valid;
 }
 void Session::init() {
@@ -192,10 +233,13 @@ void Session::init() {
     const bool have_partial=stat(partial_path,&partial_file)==0;
     const uint32_t final_schema=have_final ? recover_header_schema(path) : 0;
     const uint32_t partial_schema=have_partial ? recover_header_schema(partial_path) : 0;
-    const bool complete_final=final_schema && recover_terminal_footer(path,final_schema);
+    RecoveredSession recovered;
+    const bool complete_final=final_schema && recover_terminal_footer(path,final_schema,recovered);
     if (complete_final) {
         schema_version_=final_schema; committed_=true; export_final_path_=true;
-        std::strcpy(reason_,"retained");
+        count_=recovered.count; planned_=recovered.planned; ones_=recovered.ones;
+        attempts_=recovered.attempts;
+        std::strcpy(id_,recovered.id); std::strcpy(reason_,recovered.reason);
     } else if (final_schema) {
         schema_version_=final_schema; committed_=false; export_final_path_=true;
         std::strcpy(reason_,"retained_incomplete");
@@ -559,6 +603,7 @@ cJSON* Session::status() const {
     cJSON_AddNumberToObject(j,"schema",schema_version_);
     cJSON_AddStringToObject(j,"id",id_); cJSON_AddStringToObject(j,"reason",reason_);
     cJSON_AddNumberToObject(j,"count",count_); cJSON_AddNumberToObject(j,"planned",planned_);
+    cJSON_AddNumberToObject(j,"ones",static_cast<double>(ones_));
     cJSON_AddNumberToObject(j,"attempts",static_cast<double>(attempts_));
     cJSON_AddBoolToObject(j,"color_outcome",color_protocol_);
     cJSON_AddNumberToObject(j,"color_choices_scheduled",color_protocol_?color_blocks_:0);

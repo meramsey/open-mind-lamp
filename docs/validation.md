@@ -2,13 +2,14 @@
 
 ## Software candidate
 
-Version `0.3.0-dev.4` is the current development candidate. The attached Solo is
+Version `0.3.0-dev.5` is the current development candidate. The attached Solo is
 still running 0.2.1; its saved RGB/GRB calibration remains in use. The current
 candidate has not been flashed. The board's PCB revision is unmarked.
 
 Local checks for the current source:
 
-- `./tools/test.sh`: 7 native UBSan CTest targets and 62 Python tests.
+- `./tools/test.sh`: 7 native UBSan CTest targets and 68 Python tests, including
+  the UBSan-instrumented production session-recovery fixture.
 - `./tools/test-web.sh`: 11 Chromium/Firefox desktop/mobile workflows.
 - CMake 4.5.1 and 3.31.10 isolated configure/build/CTest runs.
 - Enclosure mesh/manifest validation, source-package round trips and 5 packaging tests.
@@ -20,6 +21,21 @@ host/browser tests and enclosure package validation.
 The firmware image is built from the committed source. Its source commit, SDK and
 merged-binary digest belong in the accompanying build manifest. Build artifacts
 are not releases and are not automatically deployed.
+
+### Legacy recovery preservation
+
+The schema-1 reader no longer requires schema-2-only footer timestamps. Recovery
+retains the original completion reason, ID, sample count, planned count and one-bit
+total. It validates bounded NDJSON lines, sample indices/words and footer totals;
+incomplete/corrupt files remain available for raw export without rewriting them.
+Only schema 2 receives a committed-finalization export marker. Legacy timestamps
+and provenance are not synthesized. A private legacy recording also passed local
+production-path recovery and byte-identical export validation; no private device
+recording, flash backup or credentials are included in repository tests/artifacts.
+
+This change adds no migration or NVS/session writes. The existing Wi-Fi startup
+path can recommit equivalent credentials when the application boots; this is not
+a new migration or a claim of byte-immutable NVS during normal device operation.
 
 ## Review integration regressions
 

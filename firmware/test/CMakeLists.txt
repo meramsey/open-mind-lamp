@@ -77,3 +77,11 @@ add_test(NAME session_writer COMMAND session_writer_fixture
     "${CMAKE_CURRENT_BINARY_DIR}/session-color.ndjson"
     "${CMAKE_CURRENT_BINARY_DIR}/session-color-interrupted.ndjson"
     "${CMAKE_CURRENT_BINARY_DIR}/session-health-failure.ndjson")
+
+add_executable(session_recovery_fixture session_recovery_fixture.cpp ../main/experiments/session.cpp)
+target_compile_features(session_recovery_fixture PRIVATE cxx_std_17)
+target_include_directories(session_recovery_fixture PRIVATE stubs ../main ${cjson_SOURCE_DIR})
+target_link_libraries(session_recovery_fixture PRIVATE color_test_support)
+target_compile_definitions(session_recovery_fixture PRIVATE OML_SESSION_BASE="${CMAKE_CURRENT_BINARY_DIR}/recovery_fixture_files")
+target_compile_options(session_recovery_fixture PRIVATE -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
+target_link_options(session_recovery_fixture PRIVATE -fsanitize=undefined)
