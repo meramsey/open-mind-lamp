@@ -1,6 +1,7 @@
 #include "network.hpp"
 #include "../duo/service.hpp"
 #include "storage/settings.hpp"
+#include "storage/bounded_json.hpp"
 #include "esp_wifi.h"
 #include "esp_event.h"
 #include "esp_netif.h"
@@ -80,7 +81,7 @@ void network_init() {
     no_sleep_configured=true;
     char saved[256];
     if (read_secret("wifi_v1",saved,sizeof(saved))) {
-        cJSON* j=cJSON_Parse(saved); network_configure(j); cJSON_Delete(j);
+        cJSON* j=parse_bounded_json(saved,std::strlen(saved)); network_configure(j); cJSON_Delete(j);
     }
     ESP_ERROR_CHECK(mdns_init()); ESP_ERROR_CHECK(mdns_hostname_set(hostname));
     ESP_ERROR_CHECK(mdns_instance_name_set("Open Mind Lamp"));

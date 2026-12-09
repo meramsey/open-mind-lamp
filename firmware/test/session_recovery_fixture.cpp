@@ -7,6 +7,18 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <new>
+
+static bool fail_workspace=false;
+static unsigned workspace_allocations=0;
+void* operator new[](std::size_t size,const std::nothrow_t&) noexcept {
+    if(size==4096) {
+        ++workspace_allocations;
+        if(fail_workspace) return nullptr;
+    }
+    try { return ::operator new[](size); }
+    catch(const std::bad_alloc&) { return nullptr; }
+}
 
 static const esp_partition_t partition{256};
 const esp_partition_t* esp_partition_find_first(int,int,const char*) { return &partition; }
@@ -30,7 +42,8 @@ static std::string read(const char* path) {
     return {std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()};
 }
 int main(int argc,char** argv) {
-    assert(argc==4);
+    assert(argc==4 || argc==5);
+    fail_workspace=argc==5 && std::strcmp(argv[4],"allocation-failure")==0;
     std::filesystem::create_directories(OML_SESSION_BASE);
     std::remove(oml::Session::path); std::remove(oml::Session::partial_path);
     const bool partial=std::strcmp(argv[3],"partial")==0;
@@ -39,6 +52,7 @@ int main(int argc,char** argv) {
     { std::ofstream file(target,std::ios::binary); file<<original; assert(file.good()); }
     for (int reboot=0;reboot<2;++reboot) {
         oml::Session session; session.init();
+        assert(workspace_allocations==static_cast<unsigned>(reboot+1));
         assert(!session.active() && session.available());
         assert(read(target)==original);
         cJSON* state=session.status(); char* text=cJSON_PrintUnformatted(state);

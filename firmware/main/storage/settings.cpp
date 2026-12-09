@@ -1,4 +1,5 @@
 #include "settings.hpp"
+#include "bounded_json.hpp"
 #include "nvs_flash.h"
 #include "nvs.h"
 #include "esp_log.h"
@@ -66,7 +67,7 @@ Settings load_settings() {
     Settings s;
     char buffer[1024];
     if (read_secret("settings_v1", buffer, sizeof(buffer))) {
-        cJSON* j=cJSON_Parse(buffer);
+        cJSON* j=parse_bounded_json(buffer,std::strlen(buffer));
         if (!patch_settings(j,s)) ESP_LOGW("storage", "Invalid saved settings; using validated defaults");
         cJSON_Delete(j);
     }

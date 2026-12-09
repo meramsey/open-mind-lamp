@@ -10,6 +10,7 @@
 #include "esp_log.h"
 #include "esp_system.h"
 #include "driver/gpio.h"
+#include "freertos/task.h"
 #include "sdkconfig.h"
 #include <algorithm>
 #include <cstdlib>
@@ -19,23 +20,16 @@
 #endif
 namespace oml {
 static App app;
+static TaskHandle_t main_task=nullptr;
+uint32_t main_stack_free_bytes() {
+    return main_task ? uxTaskGetStackHighWaterMark(main_task) : 0;
+}
 static uint64_t local_session_id(const char* id) {
     if(!id || std::strlen(id)!=16 || std::strspn(id,"0123456789abcdefABCDEF")!=16) return 0;
     return std::strtoull(id,nullptr,16);
 }
-}
-extern "C" void app_main() {
-    using namespace oml;
-    esp_chip_info_t chip; esp_chip_info(&chip);
-    uint32_t size=0; ESP_ERROR_CHECK(esp_flash_get_size(nullptr,&size));
-    if (chip.model!=CHIP_ESP32S3 || size!=4*1024*1024) {
-        ESP_LOGE("boot","Unexpected chip/flash; refusing GPIO initialization"); return;
-    }
-    ESP_LOGI("boot","ESP32-S3 revision %d, flash %lu, reset reason %d; PCB revision requires visual confirmation",
-             chip.revision,static_cast<unsigned long>(size),esp_reset_reason());
-    storage_init(); app.settings=load_settings();
-    app.mutex=xSemaphoreCreateMutex(); ESP_ERROR_CHECK(app.mutex?ESP_OK:ESP_ERR_NO_MEM);
-    app.session.init(); network_init();
+// Keep loop/render temporaries off the startup/recovery call stack even under -Os.
+[[gnu::noinline]] static void run_lamp() {
     Matrix matrix; matrix.init();
     gpio_config_t button={}; button.pin_bit_mask=1ULL<<0; button.mode=GPIO_MODE_INPUT; button.pull_up_en=GPIO_PULLUP_ENABLE;
     ESP_ERROR_CHECK(gpio_config(&button));
@@ -160,4 +154,20 @@ extern "C" void app_main() {
         } else pressed=0;
         vTaskDelay(pdMS_TO_TICKS(1));
     }
+}
+}
+extern "C" void app_main() {
+    using namespace oml;
+    main_task=xTaskGetCurrentTaskHandle();
+    esp_chip_info_t chip; esp_chip_info(&chip);
+    uint32_t size=0; ESP_ERROR_CHECK(esp_flash_get_size(nullptr,&size));
+    if (chip.model!=CHIP_ESP32S3 || size!=4*1024*1024) {
+        ESP_LOGE("boot","Unexpected chip/flash; refusing GPIO initialization"); return;
+    }
+    ESP_LOGI("boot","ESP32-S3 revision %d, flash %lu, reset reason %d; PCB revision requires visual confirmation",
+             chip.revision,static_cast<unsigned long>(size),esp_reset_reason());
+    storage_init(); app.settings=load_settings();
+    app.mutex=xSemaphoreCreateMutex(); ESP_ERROR_CHECK(app.mutex?ESP_OK:ESP_ERR_NO_MEM);
+    app.session.init(); network_init();
+    run_lamp();
 }

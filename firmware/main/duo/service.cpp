@@ -1,5 +1,6 @@
 #include "service.hpp"
 #include "storage/settings.hpp"
+#include "storage/bounded_json.hpp"
 #include "esp_now.h"
 #include "esp_mac.h"
 #include "esp_random.h"
@@ -86,7 +87,7 @@ void reset_pending_send() {
 }
 bool load_config(Config& out) {
     char text[256]{}; if(!read_secret("duo_v1",text,sizeof(text))) return false;
-    cJSON* root=cJSON_Parse(text);
+    cJSON* root=parse_bounded_json(text,std::strlen(text));
     const auto* role=cJSON_GetObjectItemCaseSensitive(root,"role");
     const auto* mac=cJSON_GetObjectItemCaseSensitive(root,"peer_mac");
     const auto* key=cJSON_GetObjectItemCaseSensitive(root,"link_key");

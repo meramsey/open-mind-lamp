@@ -58,7 +58,9 @@ struct RngDiagnostics {
         e.palette_target=modes.target_hue(); e.palette_rendered=modes.rendered_hue();
         e.palette_saturation=modes.saturation();
     }
-    void add(TraceEvent event) { event.seq=++sequence; events[(sequence-1)%capacity]=event; }
+    void add(const TraceEvent& event) {
+        auto& slot=events[sequence%capacity]; slot=event; slot.seq=++sequence;
+    }
     void reset(const Walk& w,uint64_t samples,int64_t now) {
         window_started_us=now;
         TraceEvent e; e.kind=TraceKind::Reset; e.at_us=now; e.sample_id=samples; e.attempt_id=attempts;

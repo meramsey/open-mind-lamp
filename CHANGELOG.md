@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0-dev.6 — target stack-safe startup recovery
+
+- Replace nested 4 KiB stack buffers with one owned, reusable recovery workspace;
+  preserve raw export on allocation failure and bound persisted JSON recursion.
+- Separate startup and rendering stack lifetimes, remove diagnostic-event copies,
+  and move the single HTTP task's receive buffer off its stack.
+- Check optimized Xtensa frames/call paths in every firmware build and size the
+  main stack from the reviewed runtime budget plus headroom. Add runtime stack
+  high-water diagnostics; preserve recording formats, settings and partitions.
+- Add target-budget, workspace-failure and deep-JSON regressions. The failed
+  0.3.0-dev.5 candidate must not be redeployed.
+
 ## 0.3.0-dev.5 — legacy recording recovery
 
 - Recover completed schema-1 recordings without inventing schema-2 timestamps or

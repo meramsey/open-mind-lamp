@@ -6,11 +6,14 @@
 #include "esp_random.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
+#include "storage/bounded_json.hpp"
 #include <cinttypes>
 #include <cmath>
 #include <cctype>
 #include <cstring>
 #include <initializer_list>
+#include <memory>
+#include <new>
 #include <unistd.h>
 #include <sys/stat.h>
 namespace oml {
@@ -70,11 +73,12 @@ static bool unique_recovered_keys(const cJSON* item) {
             if (!unique_recovered_keys(child)) return false;
     return true;
 }
-static uint32_t recover_header_schema(const char* filename) {
+static constexpr size_t recovery_line_size=4096;
+static uint32_t recover_header_schema(const char* filename,char* line) {
     FILE* file=std::fopen(filename,"rb");
     if (!file) return 0;
-    char line[4096]; size_t used=0; bool complete=false,bad=false;
-    while (used<sizeof(line)-1) {
+    size_t used=0; bool complete=false,bad=false;
+    while (used<recovery_line_size-1) {
         const int ch=std::fgetc(file);
         if (ch==EOF) break;
         if (ch==0) { bad=true; break; }
@@ -84,7 +88,7 @@ static uint32_t recover_header_schema(const char* filename) {
     std::fclose(file);
     if (!complete || bad || !used) return 0;
     line[used-1]=0;
-    cJSON* header=cJSON_ParseWithOpts(line,nullptr,true);
+    cJSON* header=parse_bounded_json(line,used-1);
     const auto* type=header ? cJSON_GetObjectItemCaseSensitive(header,"type") : nullptr;
     const auto* schema=header ? cJSON_GetObjectItemCaseSensitive(header,"schema") : nullptr;
     uint32_t result=0;
@@ -136,7 +140,7 @@ static bool recovered_integer(const cJSON* value,double maximum=9007199254740991
         value->valuedouble>=0 && value->valuedouble<=maximum &&
         std::floor(value->valuedouble)==value->valuedouble;
 }
-static bool recover_terminal_footer(const char* filename,uint32_t schema,RecoveredSession& recovered) {
+static bool recover_terminal_footer(const char* filename,uint32_t schema,RecoveredSession& recovered,char* line) {
     FILE* file=std::fopen(filename,"rb");
     if(!file) return false;
     bool valid=true, header=false, footer=false, unhealthy=false, color=false;
@@ -144,17 +148,16 @@ static bool recover_terminal_footer(const char* filename,uint32_t schema,Recover
     RecoveredSession result;
     // Validate the bounded stream, not just its last line: a valid footer cannot
     // turn missing/corrupt samples into a completed recording. Never rewrite it.
-    char line[4096];
     while (valid) {
         size_t used=0; int ch=EOF;
-        while (used<sizeof(line)-1 && (ch=std::fgetc(file))!=EOF && ch!='\n') {
+        while (used<recovery_line_size-1 && (ch=std::fgetc(file))!=EOF && ch!='\n') {
             if (!ch) { valid=false; break; }
             line[used++]=static_cast<char>(ch);
         }
         if (ch==EOF && !used) break;
         if (!valid || ch!='\n' || footer) { valid=false; break; }
         line[used]=0;
-        cJSON* record=cJSON_ParseWithOpts(line,nullptr,true);
+        cJSON* record=parse_bounded_json(line,used);
         const auto get=[&](const char* key){ return cJSON_GetObjectItemCaseSensitive(record,key); };
         const auto* type=get("type");
         valid=cJSON_IsObject(record) && unique_recovered_keys(record) && cJSON_IsString(type);
@@ -231,10 +234,20 @@ void Session::init() {
     struct stat final_file{}, partial_file{};
     const bool have_final=stat(path,&final_file)==0;
     const bool have_partial=stat(partial_path,&partial_file)==0;
-    const uint32_t final_schema=have_final ? recover_header_schema(path) : 0;
-    const uint32_t partial_schema=have_partial ? recover_header_schema(partial_path) : 0;
+    if(!have_final && !have_partial) return;
+    // One owned workspace, reused across both files and all records. Inlining must
+    // never put two 4 KiB parsing buffers on the small ESP32 main-task stack.
+    std::unique_ptr<char[]> line(new (std::nothrow) char[recovery_line_size]);
+    if(!line) {
+        io_failed_=true; export_final_path_=have_final;
+        std::strcpy(reason_,"recovery_unavailable");
+        ESP_LOGE("session", "Recovery workspace unavailable; preserving raw export");
+        return;
+    }
+    const uint32_t final_schema=have_final ? recover_header_schema(path,line.get()) : 0;
+    const uint32_t partial_schema=have_partial ? recover_header_schema(partial_path,line.get()) : 0;
     RecoveredSession recovered;
-    const bool complete_final=final_schema && recover_terminal_footer(path,final_schema,recovered);
+    const bool complete_final=final_schema && recover_terminal_footer(path,final_schema,recovered,line.get());
     if (complete_final) {
         schema_version_=final_schema; committed_=true; export_final_path_=true;
         count_=recovered.count; planned_=recovered.planned; ones_=recovered.ones;

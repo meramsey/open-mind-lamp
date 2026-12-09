@@ -1,4 +1,5 @@
 #include "app.hpp"
+#include "storage/bounded_json.hpp"
 #include "color_json.hpp"
 #include "rng_json.hpp"
 #include "networking/network.hpp"
@@ -10,6 +11,8 @@
 #include "esp_app_desc.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "freertos/task.h"
+#include "sdkconfig.h"
 #include <cstring>
 #include <cstdio>
 #include <cerrno>
@@ -25,6 +28,7 @@ extern const unsigned char js_end[] asm("_binary_app_js_end");
 extern const unsigned char css_start[] asm("_binary_style_css_start");
 extern const unsigned char css_end[] asm("_binary_style_css_end");
 static App* app;
+static constexpr size_t http_stack_size=8192;
 static bool step_request(const cJSON* j, uint32_t& run, uint32_t& step) {
     const auto* r=cJSON_GetObjectItemCaseSensitive(j,"run_id");
     const auto* s=cJSON_GetObjectItemCaseSensitive(j,"step");
@@ -101,23 +105,17 @@ static bool unique_json_keys(const cJSON* item) {
 }
 static cJSON* body(httpd_req_t* r) {
     if (r->content_len==0 || r->content_len>2048) return nullptr;
-    char buffer[2049]; size_t used=0;
+    // The single HTTP server task owns this bounded workspace. cJSON copies its
+    // strings before another request can run; no request retains a buffer pointer.
+    static char buffer[2049]; size_t used=0;
     while(used<r->content_len) {
         const int n=httpd_req_recv(r,buffer+used,r->content_len-used);
-        if(n<=0) return nullptr;
+        if(n<=0) { std::memset(buffer,0,used+1); return nullptr; }
         used+=n;
     }
     buffer[used]=0;
-    // Bound nesting BEFORE calling cJSON on the HTTP task's limited stack.
-    int depth=0; bool quoted=false,escaped=false;
-    for(size_t i=0;i<used;++i) {
-        char c=buffer[i]; if(c==0) return nullptr;
-        if(quoted) { if(escaped) escaped=false; else if(c=='\\') escaped=true; else if(c=='"') quoted=false; }
-        else if(c=='"') quoted=true;
-        else if(c=='{' || c=='[') { if(++depth>8) return nullptr; }
-        else if(c=='}' || c==']') { if(--depth<0) return nullptr; }
-    }
-    cJSON* j=cJSON_ParseWithOpts(buffer,nullptr,true);
+    cJSON* j=parse_bounded_json(buffer,used);
+    std::memset(buffer,0,used+1);
     if (!cJSON_IsObject(j)) { cJSON_Delete(j); return nullptr; }
     if (!unique_json_keys(j)) { cJSON_Delete(j); return nullptr; }
     return j;
@@ -182,6 +180,11 @@ static esp_err_t get(httpd_req_t* r) {
         cJSON_AddNumberToObject(j,"uptime_s",esp_timer_get_time()/1e6);
         cJSON_AddNumberToObject(j,"free_heap",esp_get_free_heap_size());
         cJSON_AddNumberToObject(j,"min_heap",esp_get_minimum_free_heap_size());
+        auto* stack=cJSON_AddObjectToObject(j,"stack");
+        cJSON_AddNumberToObject(stack,"main_size_bytes",CONFIG_ESP_MAIN_TASK_STACK_SIZE);
+        cJSON_AddNumberToObject(stack,"main_free_min_bytes",main_stack_free_bytes());
+        cJSON_AddNumberToObject(stack,"http_size_bytes",http_stack_size);
+        cJSON_AddNumberToObject(stack,"http_free_min_bytes",uxTaskGetStackHighWaterMark(nullptr));
         cJSON_AddNumberToObject(j,"hue",current.walk.hue()); cJSON_AddNumberToObject(j,"target_hue",current.walk.target());
         const auto now=esp_timer_get_time();
         cJSON* walk=cJSON_CreateObject();
@@ -340,7 +343,7 @@ static esp_err_t post(httpd_req_t* r) {
 void server_start(App& state) {
     app=&state; httpd_handle_t server=nullptr; httpd_config_t config=HTTPD_DEFAULT_CONFIG();
     config.uri_match_fn=httpd_uri_match_wildcard; config.max_uri_handlers=2;
-    config.stack_size=8192; config.max_open_sockets=4; config.lru_purge_enable=true;
+    config.stack_size=http_stack_size; config.max_open_sockets=4; config.lru_purge_enable=true;
     config.recv_wait_timeout=5; config.send_wait_timeout=5;
     ESP_ERROR_CHECK(httpd_start(&server,&config));
     httpd_uri_t handler={}; handler.uri="/*"; handler.method=HTTP_GET; handler.handler=get;

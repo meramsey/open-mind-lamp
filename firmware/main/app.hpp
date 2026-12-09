@@ -51,4 +51,5 @@ public:
     explicit Lock(App& app): AppLock(app.mutex) {}
 };
 void server_start(App&);
+uint32_t main_stack_free_bytes();
 }

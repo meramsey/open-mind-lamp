@@ -8,6 +8,9 @@ idf_component_register(
                    spi_flash spiffs bootloader_support esp_app_format mbedtls
     EMBED_FILES "../../web/index.html" "../../web/src/app.js" "../../web/src/style.css")
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_17)
+# Target compiler evidence includes optimized/inlined frames, unlike native UBSan.
+target_compile_options(${COMPONENT_LIB} PRIVATE -fstack-usage
+    -Wstack-usage=3072 -Werror=stack-usage=3072)
 
 set(OML_REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../..")
 execute_process(COMMAND git -C "${OML_REPO_ROOT}" rev-parse HEAD
@@ -34,8 +37,9 @@ else()
 endif()
 file(SHA256 "${OML_REPO_ROOT}/firmware/dependencies.lock" OML_DEPENDENCY_SHA256)
 file(SHA256 "${OML_REPO_ROOT}/firmware/sdkconfig.defaults" OML_SDKCONFIG_DEFAULTS_SHA256)
-if(EXISTS "${OML_REPO_ROOT}/firmware/sdkconfig")
-    file(SHA256 "${OML_REPO_ROOT}/firmware/sdkconfig" OML_SDKCONFIG_SHA256)
+idf_build_get_property(OML_ACTIVE_SDKCONFIG SDKCONFIG)
+if(EXISTS "${OML_ACTIVE_SDKCONFIG}")
+    file(SHA256 "${OML_ACTIVE_SDKCONFIG}" OML_SDKCONFIG_SHA256)
 else()
     set(OML_SDKCONFIG_SHA256 "absent")
 endif()

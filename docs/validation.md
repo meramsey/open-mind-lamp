@@ -2,18 +2,26 @@
 
 ## Software candidate
 
-Version `0.3.0-dev.5` is the current development candidate. The attached Solo is
-still running 0.2.1; its saved RGB/GRB calibration remains in use. The current
-candidate has not been flashed. The board's PCB revision is unmarked.
+Version `0.3.0-dev.6` is the stack-corrected development candidate. The preceding
+0.3.0-dev.5 passed host tests but failed actual Solo startup with a main-task stack
+overflow. Full readbacks verified preservation outside the application sectors.
+See [stack budget](stack-budget.md) for the correction, target gates and measurement
+limits. Hardware deployment/acceptance is tracked separately from software tests.
+The board's PCB revision is unmarked.
 
 Local checks for the current source:
 
-- `./tools/test.sh`: 7 native UBSan CTest targets and 68 Python tests, including
+- `./tools/test.sh`: 8 native UBSan CTest targets and 77 Python tests, including
   the UBSan-instrumented production session-recovery fixture.
 - `./tools/test-web.sh`: 11 Chromium/Firefox desktop/mobile workflows.
 - CMake 4.5.1 and 3.31.10 isolated configure/build/CTest runs.
 - Enclosure mesh/manifest validation, source-package round trips and 5 packaging tests.
 - ESP-IDF 6.1 firmware build, Python compilation, `node --check` and ShellCheck.
+
+For the focused stack correction, native/Python and affected API/browser/firmware
+checks are rerun. Unchanged enclosure/scientific feature acceptance is not repeated.
+Every firmware build now rejects excessive optimized target stack use; native
+UBSan alone is not sufficient for deployment readiness.
 
 The final revision's GitHub push and pull-request checks cover firmware,
 host/browser tests and enclosure package validation.

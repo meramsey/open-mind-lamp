@@ -17,7 +17,7 @@ class SessionRecoveryTests(unittest.TestCase):
         subprocess.run(['cmake', '-S', str(ROOT / 'firmware/test'), '-B', str(BUILD)], check=True)
         subprocess.run(['cmake', '--build', str(BUILD), '--target', 'session_recovery_fixture'], check=True)
 
-    def recover(self, records, committed, reason=None, partial=False, truncate=0):
+    def recover(self, records, committed, reason=None, partial=False, truncate=0, allocation_failure=False):
         raw = ''.join(json.dumps(row, separators=(',', ':')) + '\n' for row in records).encode()
         if truncate:
             raw = raw[:-truncate]
@@ -25,8 +25,11 @@ class SessionRecoveryTests(unittest.TestCase):
             source = Path(directory) / 'input.ndjson'
             export = Path(directory) / 'export.ndjson'
             source.write_bytes(raw)
-            result = subprocess.run([str(BUILD / 'session_recovery_fixture'), str(source), str(export),
-                                     'partial' if partial else 'final'], check=True, capture_output=True, text=True)
+            command = [str(BUILD / 'session_recovery_fixture'), str(source), str(export),
+                       'partial' if partial else 'final']
+            if allocation_failure:
+                command.append('allocation-failure')
+            result = subprocess.run(command, check=True, capture_output=True, text=True)
             state = json.loads(result.stdout)
             self.assertEqual(state['committed'], committed)
             self.assertFalse(state['active'])
@@ -102,6 +105,22 @@ class SessionRecoveryTests(unittest.TestCase):
         records = fixture_v2()[:-1]
         records[3]['word'] = 'corrupt'
         self.recover(records, False)
+
+    def test_workspace_failure_preserves_final_and_partial_raw_export(self):
+        for partial in (False, True):
+            with self.subTest(partial=partial):
+                state = self.recover(fixture(), False, 'recovery_unavailable',
+                                     partial=partial, allocation_failure=True)
+                self.assertTrue(state['io_failed'])
+                self.assertFalse(state['header_valid'])
+
+    def test_persisted_json_depth_is_bounded_before_parsing(self):
+        records = fixture()
+        nested = 0
+        for _ in range(20):
+            nested = [nested]
+        records[0]['settings']['brightness'] = nested
+        self.recover(records, False, 'retained_invalid_header')
 
 
 if __name__ == '__main__':

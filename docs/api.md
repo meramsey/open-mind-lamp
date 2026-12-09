@@ -48,6 +48,11 @@ must be integral. Responses are JSON except NDJSON export. All responses use
 | POST | `/api/calibration/save` | `{"run_id":1,"step":10}`; persist proposed order only after seven verification matches and final presented frame |
 | POST | `/api/calibration/cancel` | current `run_id`/`step`; discard override, retain saved order |
 
+Since 0.3.0-dev.6, `/api/status.stack` includes `main_size_bytes`,
+`main_free_min_bytes`, `http_size_bytes`, and `http_free_min_bytes`. Free minima
+are ESP-IDF task high-water measurements in bytes since boot, not a proof of the
+worst-case stack for unexercised paths. See [stack budget](stack-budget.md).
+
 HTTP status: 200 success, 400 invalid JSON/body limits, 401 token missing/invalid,
 404 unknown GET route, 409 invalid/unavailable operation or parameters, 500 internal
 allocation/file errors. Failed POST operations return `{"error":"..."}`. The UI
