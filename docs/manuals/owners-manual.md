@@ -1,5 +1,9 @@
 # Open Mind Lamp Owner's Manual v0.3.0
 
+> Development dashboard supplement for the planned v0.3.1 update. Screenshots in
+> this checkout reflect the proposed interface, not the immutable v0.3.0 assets.
+> Firmware algorithms, calibration and recording formats are unchanged.
+
 **A local, open-source light for exploration, observation and carefully planned experiments.**
 
 ![Original project rendering of the Solo and Duo fit-prototype enclosures.](../../hardware/enclosures/previews/hero.png)
@@ -119,7 +123,15 @@ The controls are designed for touch and keyboard use. The navigation moves out o
 
 **Simple** exposes five ordinary lighting modes and visual settings. Apply sends only fields you edited in the current view. Simple is limited to enabled, mode, brightness, vividness, starting hue and smoothing. It does not silently rewrite sample rate, accumulation, sensitivity, palette thresholds, gains or wiring order. An untouched value is not rewritten just because a slider displays rounded steps.
 
-Tap **Show explanations** for a short explanation beside each lighting parameter; hide them again for a compact view. This help toggle is also browser-only.
+Tap **Help** for explanations beside the lighting controls. The Apply bar stays at
+the top of Lighting while scrolling and shows the number of unsaved changes.
+It is disabled when there is nothing to save. Restart is under **Start the walk
+over**, separate from Apply, and requires saved or discarded edits.
+
+Simple brightness displays **0–100% of the existing safe range**: 100% maps to the
+unchanged firmware value 0.125; 64% maps to 0.08. Advanced retains the raw PWM
+percentage. **Fade smoothness** uses seconds (0–30), mapped to the same smoothing
+parameter in milliseconds (×1,000). It changes the visible fade, never sampling.
 
 **Advanced** exposes all ten modes, numerical protocol settings, hardware diagnostics, calibration, study controls and Duo. If an advanced mode is already active, Simple shows its current selection rather than silently replacing it. Switching views does not send an API mutation.
 
@@ -152,12 +164,12 @@ The Simple selector emphasizes modes 0, 1, 2, 7 and 8. All original modes remain
 ### A first lighting walkthrough
 
 1. Choose **Free Color Walk**.
-2. Keep existing confirmed wiring/calibration. Try the default 8% brightness or lower for a first uncovered-board check.
-3. Set vividness near 90% and smoothness to **1500 ms** for a moderately soft fade.
+2. Keep existing confirmed wiring/calibration. Start low for an uncovered-board check. The default is 64% in Simple, equivalent to 8% PWM in Advanced.
+3. Set vividness near 90% and fade smoothness to **1.5 seconds** (1500 ms in Advanced) for a moderately soft fade.
 4. Tap **Apply Settings**. Observe the lamp rather than treating the on-screen swatch as a light measurement.
 5. Close the browser briefly; ordinary operation continues on the device.
 
-<figure class="mobile-figure"><img src="assets/mobile-lighting.png" class="mobile-shot" width="320" alt="Simple Lighting screen. Values shown are an illustrative software fixture."><figcaption>Simple lighting controls. Show explanations reveals the parameter help.</figcaption></figure>
+<figure class="mobile-figure"><img src="assets/mobile-lighting.png" class="mobile-shot" width="320" alt="Simple Lighting screen. Values shown are an illustrative software fixture."><figcaption>Simple lighting controls. Help reveals parameter explanations; Apply is separate from Restart.</figcaption></figure>
 
 ### Apply Settings versus Restart Walk
 

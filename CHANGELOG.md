@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.1 — unreleased dashboard improvements
+
+- Keep Apply visible while scrolling Lighting, with draft counts and protection
+  against restarting with unapplied settings.
+- Compact the color/status card; keep phone landscape and tablets in a readable
+  single column and highlight the current navigation section.
+- Show Simple brightness relative to the unchanged safe limit and fade smoothness
+  in seconds; retain exact firmware parameters and units in Advanced.
+- Enlarge the light-switch label and restore slider drafts after touch cancellation.
+- Update browser coverage, synthetic screenshots and the development Owner's Manual.
+
+
 ## 0.3.0 — official release
 
 - Publish the ESP32-S3 firmware, tagged sources, checksums and unchanged editable

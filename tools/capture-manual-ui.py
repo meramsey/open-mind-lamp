@@ -37,7 +37,7 @@ if __name__=='__main__':
             page.route('**/api/**',api)
             page.goto(f'http://127.0.0.1:{server.server_port}/')
             page.locator('#token').fill(fixtures.TOKEN);page.locator('#auth button').click()
-            expect(page.locator('#apply-settings')).to_be_enabled();expect(page.locator('.mobile-nav')).to_be_visible()
+            expect(page.locator('[name=brightness]')).to_be_enabled();expect(page.locator('.mobile-nav')).to_be_visible()
             page.locator('#notice').evaluate("e=>e.textContent='Interface illustration · synthetic demonstration data'")
             assert page.locator('#token').input_value()==''
             for name,anchor in [('mobile-home','home'),('mobile-lighting','lighting')]:
