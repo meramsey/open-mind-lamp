@@ -3,7 +3,7 @@
 **An offline, open-source hardware-randomness lamp and session recorder.**
 
 Open Mind Lamp turns a Waveshare ESP32-S3-Matrix into a smooth, diffuse color source.
-Its hue follows an unbiased random walk driven by the ESP32-S3 hardware RNG.
+Its hue follows a random walk driven by the ESP32-S3 hardware RNG.
 Control the lamp from a browser on its local Wi-Fi network. Lamp operation requires
 no Internet connection.
 
