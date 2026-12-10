@@ -209,6 +209,31 @@ class MobileTests(unittest.TestCase):
                 self.assertGreaterEqual(ratio(colors['border'],colors['background']),3)
             browser.close()
 
+    def test_navigation_does_not_cover_stop_during_pointer_gesture(self):
+        with sync_playwright() as p:
+            for engine in (p.chromium,p.firefox,p.webkit):
+                with self.subTest(engine=engine.name):
+                    browser=engine.launch();page=browser.new_page(viewport={'width':390,'height':844})
+                    self.connect(page);page.locator('#view-advanced').click()
+                    self.state['session'].update(active=True,available=True)
+                    def stop(route):
+                        self.state['session']['active']=False;self.writes.append(('session/stop',{}));route.fulfill(json={'ok':True})
+                    page.route('**/api/session/stop',stop)
+                    expect(page.locator('#stop')).to_be_enabled(timeout=10000)
+                    page.locator('#study-request-file').focus()
+                    expect(page.locator('.mobile-nav')).to_be_hidden()
+                    point=page.locator('#stop').evaluate('''e=>{let b=e.getBoundingClientRect();
+                        window.scrollBy(0,b.top+b.height/2-(innerHeight-24));b=e.getBoundingClientRect();
+                        return {x:b.left+b.width/2,y:b.top+b.height/2}}''')
+                    page.mouse.move(point['x'],point['y']);page.mouse.down()
+                    page.wait_for_timeout(400)
+                    expect(page.locator('.mobile-nav')).to_be_hidden()
+                    page.mouse.up()
+                    expect(page.locator('#export')).to_be_enabled()
+                    expect(page.locator('.mobile-nav')).to_be_visible()
+                    self.assertEqual(self.writes,[('session/stop',{})])
+                    browser.close()
+
     def test_integration_panel_local_setup_alert_and_secret_handling(self):
         with sync_playwright() as p:
             for engine in (p.chromium,p.webkit,p.firefox):

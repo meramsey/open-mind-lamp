@@ -147,7 +147,14 @@ class BrowserTests(unittest.TestCase):
                         expect(page.locator('#apply-settings')).to_be_disabled()
                         expect(page.locator('#session')).to_contain_text('running')
                         page.locator('#stop').click()
-                        expect(page.locator('#export')).to_be_enabled()
+                        try:
+                            expect(page.locator('#export')).to_be_enabled()
+                        except AssertionError as error:
+                            details=page.evaluate("""()=>({notice:document.getElementById('notice').textContent,
+                                bodyClass:document.body.className,focus:document.activeElement.id,
+                                stopBox:document.getElementById('stop').getBoundingClientRect().toJSON(),
+                                navBox:document.querySelector('.mobile-nav').getBoundingClientRect().toJSON()})""")
+                            raise AssertionError(f'{error}\nRequests: {[path for path,data in writes]}; session: {session}; UI: {details}') from None
                         with page.expect_download() as download:
                             page.locator('#export').click()
                         self.assertIn('test-session', download.value.suggested_filename)

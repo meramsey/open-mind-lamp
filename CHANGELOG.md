@@ -19,6 +19,8 @@
 - Show Simple brightness relative to the unchanged safe limit and fade smoothness
   in seconds; retain exact firmware parameters and units in Advanced.
 - Enlarge the light-switch label and restore slider drafts after touch cancellation.
+- Keep mobile navigation hidden until a pointer gesture finishes, preventing the
+  bar from covering Stop/Apply as a form loses focus.
 - Update browser coverage, synthetic screenshots and the development Owner's Manual.
 
 

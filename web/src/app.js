@@ -495,11 +495,23 @@ window.addEventListener('scroll',()=>{
 },{passive:true});
 for(const button of document.querySelectorAll('[data-open-advanced]')) button.addEventListener('click',()=>setInterface('advanced'));
 setInterface(preference('oml-view','simple')); updateLocks();
+// Do not restore the bottom bar between pointer-down and click: it can cover
+// Stop/Apply after a text field loses focus, swallowing the intended action.
+const editingPointers=new Set();
+function syncEditing() {
+  if(editingPointers.size)return;
+  document.body.classList.toggle('editing',!!document.activeElement?.matches('input:not([type=range]):not([type=checkbox]),textarea'));
+}
+document.addEventListener('pointerdown',event=>editingPointers.add(event.pointerId),true);
+for(const name of ['pointerup','pointercancel'])document.addEventListener(name,event=>{
+  editingPointers.delete(event.pointerId);setTimeout(syncEditing,0);
+},true);
+window.addEventListener('blur',()=>{editingPointers.clear();setTimeout(syncEditing,0);});
 document.addEventListener('focusin',event=>{
   const editing=event.target.matches('input:not([type=range]):not([type=checkbox]),textarea');
   if(editing) document.body.classList.add('editing');
 });
-document.addEventListener('focusout',()=>setTimeout(()=>document.body.classList.toggle('editing',document.activeElement.matches('input:not([type=range]):not([type=checkbox]),textarea')),300));
+document.addEventListener('focusout',()=>setTimeout(syncEditing,0));
 window.visualViewport?.addEventListener('resize',()=>{
   const viewport=window.visualViewport;
   document.body.style.setProperty('--keyboard-space',`${Math.max(0,window.innerHeight-viewport.height)}px`);
