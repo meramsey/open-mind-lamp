@@ -1,10 +1,10 @@
-# Open Mind Lamp Experiment and Validation Handbook v0.3.1-dev.1
+# Open Mind Lamp Experiment and Validation Handbook v0.3.1-dev.2
 
 **Reproducible qualification, SDK-output characterization, algorithm verification and pilot study procedures.**
 
 ![The acquisition, health, algorithm, LED-command and independent-audit layers.](assets/data-pipeline.svg)
 
-Open Mind Lamp contributors · Development software edition 0.3.1-dev.1<br>
+Open Mind Lamp contributors · Development software edition 0.3.1-dev.2<br>
 Read with the [Owner's Manual](owners-manual.md). All example protocols below are prospective procedures or explicitly synthetic software rehearsals—not invented experimental results.
 
 <!-- TOC -->

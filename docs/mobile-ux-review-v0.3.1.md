@@ -59,3 +59,18 @@ Use the [Owner's Manual](manuals/owners-manual.md#optional-smart-home-and-quiet-
 for phone setup and the [Home Assistant guide](home-assistant.md) for installation.
 Quiet-hours permissions and persistence are explicit owner choices, not automatic
 side effects of connecting Home Assistant or opening the panel.
+
+## Guided Home Assistant onboarding (dev.2 source)
+
+**Connect to Home Assistant** is linked from Settings and Smart Home. Its five-step
+checklist separates verified local API support from the user's confirmations that
+files were installed and HA controls work. Enable/key creation preserve the live
+schedule, not unsubmitted form drafts. Key creation is masked, guarded against
+duplicate clicks and stale authentication, with clipboard and manual-copy paths.
+
+The download is a checked-in ZIP built from commit8268d77's integration sources;
+its manifest hashes every member. The guide explains the required configuration
+folder access, numeric LAN address, unsupported automatic discovery/HACS install,
+and the distinction between a local notification test and a verified HA connection.
+This source UI is not included in the independently authorized8268d77/dev.1 firmware
+already deployed to the Solo. No newer image was flashed.

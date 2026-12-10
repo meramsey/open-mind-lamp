@@ -542,13 +542,14 @@ function integrationLocks() {
   for(const button of document.querySelectorAll('#integration-alerts button'))button.disabled=lightLocked || !integrationState?.integration?.enabled;
 }
 async function refreshIntegration() {
-  if(!connected || integrationPolling || !$('integration-panel').open)return;
+  if(!connected || integrationPolling || (!$('integration-panel').open && !$('ha-guide').open))return;
   integrationPolling=true;
   const requestEpoch=epoch,requestToken=token;
   try {
     const state=await api('integrations');
     if(epoch!==requestEpoch || token!==requestToken || !connected)return;
     if(!state.integration || state.api_version!==1) throw new Error('This firmware does not support the smart-light v1 API.');
+    $('ha-status').textContent='Smart-light API v1 is supported. Check Home Assistant availability in its Light card; REST has no permanent connection session.';
     integrationState=state;
     $('integration-state').textContent=`${state.integration.enabled?'Local control enabled':'Local control disabled'} · ${state.clock_valid?'Clock set':'Clock needed'} · ${state.schedule_suppressed?'Quiet hours: light suppressed':'Not suppressed'} · output: ${state.output_layer.layer} · ${state.active_overrides} overrides`;
     let alerts=$('integration-alerts');
@@ -570,7 +571,7 @@ async function refreshIntegration() {
       const time=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
       form.namedItem('start').value=time(q.start_minute);form.namedItem('end').value=time(q.end_minute);
     }
-  } catch(error) {$('integration-state').textContent=error.message;}
+  } catch(error) {$('integration-state').textContent=error.message;$('ha-status').textContent=error.message;}
   finally {integrationPolling=false;integrationLocks();}
 }
 function integrationConfig(rotate=false) {
@@ -587,7 +588,7 @@ async function saveIntegration(rotate=false) {
   const result=await api('integrations',integrationConfig(rotate));
   if(epoch!==requestEpoch || token!==requestToken || !connected)return;
   integrationDirty=false;
-  if(result.new_credential) {$('integration-token').value=result.new_credential;$('integration-token').type='password';$('integration-secret').hidden=false;}
+  if(result.new_credential)showHAKey(result.new_credential);
   await refreshIntegration();notice('Integration settings saved; random acquisition was not changed.');
 }
 $('integration-panel').addEventListener('toggle',()=>{if($('integration-panel').open)refreshIntegration();});
@@ -596,7 +597,7 @@ $('integration-form').addEventListener('submit',run(()=>saveIntegration()));
 $('integration-rotate').addEventListener('click',run(async()=>{if(confirm('Replace the integration credential and save the displayed integration settings? Existing automation must reconnect with the new credential.'))await saveIntegration(true);}));
 $('integration-clock').addEventListener('click',run(async()=>{await api('integrations/clock',{utc_seconds:Math.floor(Date.now()/1000)});await refreshIntegration();}));
 $('integration-reveal').addEventListener('click',()=>{$('integration-token').type=$('integration-token').type==='password'?'text':'password';});
-function forgetIntegrationSecret() {$('integration-token').value='';$('integration-token').type='password';$('integration-secret').hidden=true;}
+function forgetIntegrationSecret() {$('integration-token').value='';$('integration-token').type='password';$('integration-secret').hidden=true;haCopied=false;}
 $('integration-dismiss').addEventListener('click',forgetIntegrationSecret);
 $('logout').addEventListener('click',()=>{forgetIntegrationSecret();integrationState=null;integrationLocks();});
 async function integrationCommand(cancel=false,target=null) {
@@ -615,6 +616,79 @@ setInterval(()=>{
   if(current?.smart_home && integrationState && (current.smart_home.active_overrides!==integrationState.active_overrides || current.smart_home.layer!==integrationState.output_layer.layer))refreshIntegration();
 },1000);
 setInterval(refreshIntegration,15000);
+
+// Guided onboarding is presentation plus explicit owner actions, never an auto-pair.
+let haCopied=false,haSetupBusy=false;
+function showHAKey(value) {
+  if(typeof value!=='string' || !/^[0-9a-f]{64}$/.test(value) || value===token)throw new Error('No valid dedicated connection key was returned. Never copy the admin token into Home Assistant.');
+  $('integration-token').value=value;$('integration-token').type='password';$('integration-secret').hidden=false;
+  $('ha-copy-status').textContent='New connection key ready. Copy it privately before closing this tab.';
+  $('ha-guide').open=true;haCopied=false;updateHASetup();
+  $('ha-key-step').scrollIntoView({block:'start'});
+}
+function updateHASetup() {
+  const cfg=integrationState?.integration;
+  const locked=!connected || firmwareChanged || mutationBusy || haSetupBusy || current?.session?.active || current?.calibration?.active;
+  $('ha-enable').disabled=locked || !cfg || cfg.enabled;
+  $('ha-create').disabled=locked || !cfg?.enabled;
+  $('ha-create').textContent=cfg?.credential_set?'Replace connection key':'Create connection key';
+  $('ha-copy').disabled=locked || !$('integration-token').value;
+  for(const id of ['ha-test','ha-cancel'])$(id).disabled=locked || !cfg?.enabled;
+  const ip=current?.network?.station_ip;
+  const networkText=!connected?'Not connected to the lamp. Connect above first.':
+    current?.network?.connected && ip && ip!=='0.0.0.0'?`Lamp LAN address: ${ip}. Home Assistant must reach this address on your local network. ${cfg?.enabled?'Local smart-home control is enabled.':'Local smart-home control is not enabled yet.'}`:
+    'No home-network address is available. Connect the lamp to home Wi-Fi in Settings first. Its isolated access point alone may not be reachable from Home Assistant.';
+  if($('ha-network').textContent!==networkText)$('ha-network').textContent=networkText;
+  const count=Number(!!cfg?.enabled)+Number(haCopied)+['ha-installed','ha-added','ha-tested'].filter(id=>$(id).checked).length;
+  $('ha-progress').value=count;
+  const progressText=`${count} of 5 steps checked — installation and HA tests are your confirmations`;
+  if($('ha-progress-text').textContent!==progressText)$('ha-progress-text').textContent=progressText;
+}
+async function setupHAKey(rotate) {
+  if(haSetupBusy)return;
+  haSetupBusy=true;updateHASetup();
+  try {
+  const requestedEpoch=epoch,requestedToken=token;
+  const state=await api('integrations');
+  if(epoch!==requestedEpoch || token!==requestedToken || !connected)return;
+  if(state.api_version!==1 || !state.integration)throw new Error('This firmware lacks smart-light API v1. Use the matching firmware and integration guide.');
+  const cfg=state.integration;
+  if(rotate && cfg.credential_set && !confirm('Replace the connection key? Existing HA connections must be updated with the new key.'))return;
+  if(!rotate && cfg.enabled){integrationState=state;updateHASetup();return;}
+  const result=await api('integrations',{enabled:true,allow_persistent:cfg.allow_persistent,schedule:cfg.schedule,rotate_credential:rotate});
+  if(epoch!==requestedEpoch || token!==requestedToken || !connected)return;
+  if(!rotate)$('integration-form').elements.namedItem('enabled').checked=true;
+  if(result.new_credential)showHAKey(result.new_credential);
+  await refreshIntegration();updateHASetup();
+  notice('Local lighting control is ready. Copy the dedicated connection key privately; schedule settings were preserved.');
+  } finally {haSetupBusy=false;updateHASetup();}
+}
+$('ha-key-step').append($('integration-secret'));
+for(const section of ['settings','smart-home']) {
+  const link=document.createElement('a');link.href='#ha-connect';link.className='button-link';link.textContent='Connect to Home Assistant';
+  $(section).querySelector('h2').after(link);
+}
+$('ha-guide').addEventListener('toggle',()=>{if($('ha-guide').open)refreshIntegration().then(updateHASetup);});
+$('ha-enable').addEventListener('click',run(()=>setupHAKey(false)));
+$('ha-create').addEventListener('click',run(()=>setupHAKey(true)));
+$('ha-copy').addEventListener('click',run(async()=>{
+  const input=$('integration-token'),value=input.value;
+  if(!value)return;
+  const requestedEpoch=epoch;
+  try {
+    if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(value);
+    else {input.focus();input.select();if(!document.execCommand('copy'))throw new Error('Manual copy needed');}
+    if(epoch!==requestedEpoch || input.value!==value)return;
+    haCopied=true;$('ha-copy-status').textContent='Connection key copied. Paste it only into Home Assistant’s Integration credential field.';
+  } catch {$('ha-copy-status').textContent='This browser blocks automatic copying on local HTTP. Use Show, select the key, then Copy from the browser menu. Keep it private.';}
+  updateHASetup();
+}));
+for(const id of ['ha-installed','ha-added','ha-tested'])$(id).addEventListener('change',updateHASetup);
+$('ha-test').addEventListener('click',run(async()=>{await integrationCommand();$('ha-test-status').textContent='The lamp accepted the local test. Quiet hours may suppress it. Test the HA Light card separately to confirm HA connectivity.';}));
+$('ha-cancel').addEventListener('click',run(async()=>{await integrationCommand(true);$('ha-test-status').textContent='Temporary output cancelled. Current ambient lighting resumes, subject to quiet hours.';}));
+$('logout').addEventListener('click',()=>{haCopied=false;updateHASetup();});
+$('integration-dismiss').addEventListener('click',()=>{haCopied=false;updateHASetup();});
+setInterval(updateHASetup,1000);updateHASetup();
 (async () => { if (token) { try { await poll(); setForm(await api('settings')); } catch (e) { notice(e.message, true); } } })();
 // Single in-flight poll, including on a slow ESP32 or disconnected network.
 (async function loop() { await new Promise(resolve => setTimeout(resolve, 1500)); try { await poll(); } catch (e) { notice(`Connection: ${e.message}. Lamp remains standalone.`, true); } loop(); })();

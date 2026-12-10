@@ -22,7 +22,7 @@ if __name__=='__main__':
     document=json.loads(subprocess.check_output([str(ROOT/'.tools/host-tests/pipeline_fixture')],text=True))
     snapshot=document['snapshots'][0];state=fixtures.device_state(snapshot['color'])
     state.update(version=(ROOT/'VERSION').read_text().strip(),api_schema=2,rng=snapshot['rng'],source='Illustration — synthetic fixture')
-    state['network'].update(ap_ssid='OpenMindLamp-DEMO',hostname='openmindlamp-demo',station_ip='192.0.2.10')
+    state['network'].update(ap_ssid='OpenMindLamp-DEMO',hostname='openmindlamp-demo',station_ip='192.0.2.10',connected=True)
     settings=dict(fixtures.SETTINGS)
     class Handler(SimpleHTTPRequestHandler):
         def log_message(self,*args):pass
@@ -54,7 +54,11 @@ if __name__=='__main__':
             expect(page.locator('#integration-state')).to_contain_text('Local control disabled')
             page.locator('#smart-home').evaluate("e=>e.scrollIntoView({block:'start'})")
             page.screenshot(path=str(args.output/'mobile-smart-home.png'))
+            page.locator('#ha-guide > summary').click()
+            expect(page.locator('#ha-status')).to_contain_text('API v1')
+            page.locator('#ha-connect').evaluate("e=>e.scrollIntoView({block:'start'})")
+            page.screenshot(path=str(args.output/'ha-onboarding-guide.png'))
             browser.close()
     finally:
         server.shutdown();server.server_close();thread.join()
-    print('Four synthetic UI illustrations captured. No lamp/network credentials used.')
+    print('Five synthetic UI illustrations captured. No lamp/network credentials used.')

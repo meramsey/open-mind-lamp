@@ -1,0 +1,24 @@
+{
+  "file": "open-mind-lamp-ha-0.3.1-dev.1-8268d77.zip",
+  "source_commit": "8268d77bec6231cbf4a3225710131fb68b095be8",
+  "integration_version": "0.3.1-dev.1",
+  "tested_home_assistant": "2026.12.1",
+  "bytes": 11261,
+  "sha256": "7537b84d5e66844cfb3928b7516ffce3ad83afeaaf9687f7a7871e1096d23416",
+  "files": {
+    "custom_components/open_mind_lamp/LICENSE": "dee33a6646b2b42a7155e2ed0a700dc6e39412844a2685c86e8480c36cddada2",
+    "custom_components/open_mind_lamp/__init__.py": "402465008228652c725ab11e1ed56abfb52748d38c03f8f93dec30e44ea5c493",
+    "custom_components/open_mind_lamp/api.py": "d297bc392b06a374607ed8687de8c9618006e297315b446b58527d8e520d76a6",
+    "custom_components/open_mind_lamp/binary_sensor.py": "5a5f8dfa5f31e0433dc401df25fa06898a1867a1e4efb5a70e3d77c94b773001",
+    "custom_components/open_mind_lamp/config_flow.py": "e681720b154789f24cfe86ba17ad7ee8d1fdee5340d947fcac8323230a012795",
+    "custom_components/open_mind_lamp/const.py": "78e92b6ab80f7cc9c5cc91480af9aac0e1559f9074faaddc9036f5a57961dd28",
+    "custom_components/open_mind_lamp/coordinator.py": "eaeb70cbe7bf727cc539a87d3f6fae5bd899459ad0ff8913240c6344d93140ff",
+    "custom_components/open_mind_lamp/entity.py": "1f712d5ecc77f02cb3a4faa8e8bceb452c8903d9b73b396de0b214fd565b4fbf",
+    "custom_components/open_mind_lamp/light.py": "b2f4ce5446c5087a27ed8d89d41ba662c344dcf2d6462f3281743677f9e41556",
+    "custom_components/open_mind_lamp/manifest.json": "a1f1cca9b67abf993bc9095f9b1805b51055a440d36aedd691f216ff1642c129",
+    "custom_components/open_mind_lamp/sensor.py": "dae050ac46c67131d3f46c14a6e33c477a987527d8fe0728fa8abe912e5f4d75",
+    "custom_components/open_mind_lamp/services.yaml": "92f5980c6b4037db222157a895e7e8ee59275a69c0545aca0f560ecc02194537",
+    "custom_components/open_mind_lamp/strings.json": "a7431e8f9a7201051366028a0b6d2022bd24e7e7952001be5bce2f46df1712a6",
+    "custom_components/open_mind_lamp/translations/en.json": "a7431e8f9a7201051366028a0b6d2022bd24e7e7952001be5bce2f46df1712a6"
+  }
+}

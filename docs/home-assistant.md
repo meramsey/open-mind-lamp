@@ -1,172 +1,205 @@
-# Optional Home Assistant integration
+# Connect Open Mind Lamp to Home Assistant
 
-Requires the smart-light v1 API in **0.3.1-dev.1**, not stock v0.3.0. This is a
-development candidate; software tests do not authorize flashing your lamp.
+Use Home Assistant as an optional local remote control. The lamp still works when
+Home Assistant is stopped, and ordinary phone control needs no desktop or cloud account.
 
-## Install and connect
+**Compatibility:** the package below is built from reviewed commit `8268d77` for the
+smart-light v1 API in firmware **0.3.1-dev.1**, tested with **Home Assistant 2026.12.1**.
+Stock v0.3.0 does not provide this API. The newer guided dashboard described here is
+a source update after 8268d77; it is **not** silently installed by upgrading to that
+authorized image. On 8268d77, use **Smart Home and quiet hours → Manage integrations
+and schedule** for the equivalent Enable, Create/replace, Test and Cancel controls.
 
-1. From this checkout, copy `integrations/homeassistant/custom_components/open_mind_lamp`
-   into Home Assistant's `/config/custom_components/open_mind_lamp` directory. This
-   is a custom integration, not an integration already bundled with HA or HACS.
-2. Restart Home Assistant deliberately, then choose **Settings → Devices & services
-   → Add integration → Open Mind Lamp**.
-3. On the lamp dashboard, open **Smart Home and quiet hours**, enable local control,
-   and save. Privately copy the one-time integration credential. Do not use the
-   administrative token or put a credential in YAML, URLs, logs or screenshots.
-4. Enter the measurement lamp's numeric private IPv4 LAN address and credential in
-   the HA config flow. Reserve that address in your router. AP-only use also works
-   if the HA host is actually on that AP; unrelated Docker routes can intercept
-   `192.168.4.1`. Do not expose the lamp through public port forwarding.
+![Live Solo dashboard after the authorized upgrade; this is a commanded-color preview, not a photograph or optical measurement.](manuals/assets/solo-live-home.png)
 
-The credential stays in HA's configuration entry. Treat backups of HA configuration
-as private. Replacing the credential on the lamp revokes the old one; HA's reauth
-flow accepts a new address/token only for the same stable device identity.
-The integration rejects administrative credentials to avoid accidentally storing
-broader privileges than it needs.
-Interactive alert/cancel actions also check the caller's Home Assistant permission
-to control the lamp's Light entity; config-entry targeting does not grant extra access.
-Use the integration's **Reconfigure** option if its LAN address changes; it also
-checks that the new address belongs to the same lamp.
+## Quick start — no YAML required
 
-## Entities and behavior
+1. Put the lamp and Home Assistant on a mutually reachable local network. Use the
+   lamp's home-network IPv4 address, not an assumed AP address.
+2. In the lamp dashboard, open **Settings → Connect to Home Assistant**. Enable local
+   control, then create/copy its dedicated connection key. Do not use the admin token.
+3. [Download the verified integration ZIP](https://raw.githubusercontent.com/meramsey/open-mind-lamp/mobile-ux-v0.3.1/docs/downloads/open-mind-lamp-ha-0.3.1-dev.1-8268d77.zip).
+   Extract its `custom_components` folder into HA's configuration directory and restart HA.
+4. In HA, select **Settings → Devices & services → Add integration → Open Mind Lamp**.
+   Enter the lamp's numeric LAN IPv4 address and paste the key into **Integration credential**.
+5. Open the new Light card. Try on/off, brightness, a fixed color and an effect.
+   Then use HA's Actions editor to test and cancel a short notification.
 
-- Native **Light**: on/off, brightness, HS color (HA converts RGB requests), all ten
-  existing modes/effects, and finite transitions. Brightness 100% means the lamp's
-  existing safe maximum, not unrestricted hardware output.
-- Diagnostic sensors: current/underlying mode, uptime and sample count.
-- Binary sensors: RNG health, recording, schedule enabled, quiet-hours gate,
-  active rendered alert and clock validity.
-- Actions: `open_mind_lamp.alert` and `open_mind_lamp.cancel_overrides`.
+The dashboard checklist records your confirmations for installation and HA testing;
+it cannot install files into HA or verify your HA instance automatically.
 
-State is read every 15 seconds while entities have listeners and refreshed after
-commands. Polling/setup/reconnect send no mutation. The Light follows effective
-output; its attributes distinguish the continuing underlying mode and output layer.
-The `underlying_persistence` attribute distinguishes RAM-only lighting settings from
-saved settings; alerts themselves are always temporary.
-An alert/quiet interval is not a request to switch the underlying mode permanently.
-RNG/LED failures make the Light unavailable; diagnostic sensors still report their
-readable state. A LAN outage makes entities unavailable without changing the lamp.
+## Before you begin
 
-Normal Light commands are RAM-only until another change or reboot. An explicit
-REST `persist:true` command is available only if the owner has separately permitted
-persistence. Transitions are output ramps, not changes in RNG sampling or the
-walk's smoothing parameter. During an alert the underlying walk keeps advancing;
-expiration/cancellation returns to its current output. Short alerts may finish
-between normal HA polls—HA state history is not an experimental frame trace.
+- A provisioned Solo/Measurement lamp running compatible firmware and its existing
+  admin login for dashboard setup. No new firmware write is part of this guide.
+- Home Assistant with permission to install a custom integration and restart it.
+- Access to HA's configuration directory, using a file manager, an appropriate
+  editor/app, Samba or SSH. A phone can use a web file manager, but installation
+  requires file access that ordinary lamp control does not.
+- Internet access to download the ZIP/guide, or an offline copy transferred beforehand.
+  Normal lamp operation and subsequent local control do not require the internet.
 
-## Example automations
+If your phone is joined only to the lamp's **OpenMindLamp-…** access point, the page
+can work while Home Assistant remains unreachable. Configure home Wi-Fi in the lamp's
+Settings, then use that LAN address from HA. Joining the lamp AP does not bridge your
+phone or HA onto the home network. Router/client isolation and guest Wi-Fi may also
+block access. Reserve the lamp's address in your router when possible.
 
-Replace entity IDs with those HA assigned. Replace `YOUR_LAMP_ENTRY_ID` using the
-integration-entry selector in the action editor. Values below are deliberately
-low-brightness notification examples, not alarm-system guarantees.
+## 1. Enable local control
 
-```yaml
-alias: Hall motion lights the lamp
-triggers:
-  - trigger: state
-    entity_id: binary_sensor.hall_motion
-    to: "on"
-actions:
-  - action: light.turn_on
-    target:
-      entity_id: light.open_mind_lamp
-    data:
-      effect: Free Color Walk
-      brightness_pct: 40
-      transition: 2
+Open **Connect to Home Assistant → Start the five-step setup**. The network panel
+shows the lamp's reported LAN address, or explains that home Wi-Fi must be configured.
+Press **Enable local control**. This enables only lighting commands; it does not grant
+access to recording exports/deletion, Wi-Fi settings, calibration administration or
+firmware updates. The guided action preserves the existing schedule configuration.
+
+The connection key may be created automatically on first enable. If it appears,
+copy that key rather than generating another one unnecessarily.
+
+![Guided connection checklist rendered from the actual dashboard source with synthetic demonstration data.](manuals/assets/ha-onboarding-guide.png)
+
+## 2. Copy the connection key
+
+Press **Create connection key** if no key has been created, or **Replace connection key**
+if you lost its private copy. Replacement invalidates the previous key and cancels
+temporary output. Existing HA entries then need their key updated.
+
+The key is masked by default. **Copy connection key** copies only the dedicated
+lighting credential—not the admin token. On local HTTP, some mobile browsers block
+automatic clipboard access. The panel then explains the manual method: press Show,
+select the key and choose Copy in the browser menu. Keep it out of URLs, public logs
+and screenshots. **Forget this copy** clears the browser field, not HA's saved key.
+
+Keys cannot be read back from ordinary status. Logout and authentication failure
+clear the displayed copy. The key lives in HA's private configuration entry after
+setup; protect HA backups accordingly. The integration rejects the lamp's full
+admin token and checks HA entity-control permissions for interactive alert actions.
+
+## 3. Download and install
+
+**Download:** [Open Mind Lamp API-v1 integration ZIP](https://raw.githubusercontent.com/meramsey/open-mind-lamp/mobile-ux-v0.3.1/docs/downloads/open-mind-lamp-ha-0.3.1-dev.1-8268d77.zip)
+· [Package manifest and file hashes](downloads/open-mind-lamp-ha-0.3.1-dev.1-8268d77.json)
+
+ZIP SHA-256:
+
+```text
+7537b84d5e66844cfb3928b7516ffce3ad83afeaaf9687f7a7871e1096d23416
 ```
 
-```yaml
-alias: Door notification
-triggers:
-  - trigger: state
-    entity_id: binary_sensor.front_door
-    to: "on"
-actions:
-  - action: open_mind_lamp.alert
-    data:
-      config_entry_id: YOUR_LAMP_ENTRY_ID
-      hue: 240
-      saturation: 1
-      brightness: 0.16
-      pattern: pulse
-      duration_s: 10
-      priority: 1
-      bypass_quiet: false
-```
+1. Download and extract the ZIP. It contains `custom_components/open_mind_lamp/`.
+2. Find HA's configuration directory—the directory containing `configuration.yaml`.
+   Inside Home Assistant Core/Container this is normally `/config`. Some HA OS file
+   tools show the same configuration volume as `/homeassistant`; Container installations
+   may use a different host-side bind-mount path.
+3. Copy or merge the ZIP's `custom_components` folder into that directory. The result
+   must be **`/config/custom_components/open_mind_lamp/manifest.json`**, not an extra
+   nested ZIP-name directory or `custom_components/custom_components/...`.
+4. Restart **Home Assistant Core** through its restart menu. Do not reset the lamp.
+   Refresh the HA browser page after startup.
 
-```yaml
-alias: Water leak visual notification
-triggers:
-  - trigger: state
-    entity_id: binary_sensor.water_leak
-    to: "on"
-actions:
-  - action: open_mind_lamp.alert
-    data:
-      config_entry_id: YOUR_LAMP_ENTRY_ID
-      hue: 0
-      saturation: 1
-      brightness: 0.32
-      pattern: flash
-      duration_s: 60
-      priority: 2
-      bypass_quiet: true
-```
+An existing `custom_components` folder may contain other integrations: merge the
+folder, never replace or delete those integrations. No edit to `configuration.yaml`
+is necessary. The ZIP is a versioned development download committed to the repository,
+not a newly published GitHub Release.
 
-The leak action requires the owner to enable urgent quiet-hours bypass first.
-Requests can fail (offline, protected study, queue full); retain a primary leak
-alarm and use HA's normal automation error handling rather than relying on this lamp.
+### HACS / Marketplace
 
-```yaml
-alias: Bedtime light off
-triggers:
-  - trigger: time
-    at: "22:00:00"
-actions:
-  - action: light.turn_off
-    target:
-      entity_id: light.open_mind_lamp
-    data:
-      transition: 3
-```
+Manual ZIP installation is the supported method. HACS requirements were reviewed:
+this monorepo keeps the source under `integrations/homeassistant/custom_components`,
+not its required root-level integration layout. No HACS/Marketplace installation or
+automatic discovery is claimed. See the [current HACS integration requirements](https://www.hacs.xyz/docs/publish/integration/).
 
-Bedtime off does not stop random acquisition. For an independent recurring bedtime
-rule, use the lamp's quiet-hours schedule instead; it requires a trusted clock after
-reboot but does not require HA to remain online. To cancel all overlays without
-changing normal lighting, call `open_mind_lamp.cancel_overrides` with only the entry ID.
-Priority 0 in the alert action provides an expiring manual override.
-Cancellation optionally accepts `target_id` from the local API's override list;
-without it, all temporary output is cancelled. The dashboard lists active slots
-and provides a per-alert Cancel button.
+## 4. Add the lamp in HA
 
-## Scope, testing and optional transports
+Select **Settings → Devices & services → Add integration → Open Mind Lamp**.
 
-Tested against **Home Assistant 2026.12.1 / Python 3.14.2** using actual HA entity,
-coordinator/config-flow classes and a loopback HTTP fixture. This is not a claim of
-physical HA/lamp deployment. Test commands and pins are in
-`integrations/homeassistant/requirements-test.txt`:
+- **Local IPv4 address:** the numeric home-network address shown by the lamp.
+This integration version does not accept `.local` hostnames or public addresses.
+- **Integration credential:** paste the dedicated connection key.
 
-```sh
-python -m pytest integrations/homeassistant/tests
-```
+The lamp is identified by a stable device ID, not its display name. Duplicate setup
+is prevented. If its address changes later, use the integration's **Reconfigure**
+option; it checks that the new address belongs to the same lamp. Use the measurement
+board, not the Duo Details/Display board.
 
-Automatic zeroconf pairing is deferred: the existing generic `_http._tcp` service
-does not carry a scoped-API capability and authenticated stable identity. Manual
-address setup avoids pairing unrelated HTTP services. No mDNS network traffic is
-required by this integration.
+REST has no permanent connected session. The dashboard reports local API support;
+HA reports reachability through entity availability and refreshes approximately every
+15 seconds. Polling and reconnecting do not apply settings or restart the lamp.
 
-MQTT discovery was evaluated and deferred. A second connection stack, broker
-credentials, subscriptions, reconnect logic and retained-command semantics would
-add RAM and another mutation path to the acquisition-critical firmware. The REST
-adapter already provides a native Light without a broker. Future MQTT work must
-use HA's current MQTT Light schema, unique discovery/device IDs, availability and
-non-retained commands with the same precedence/idempotency policy—not bypass it.
-The reviewed [current JSON Light schema](https://www.home-assistant.io/integrations/light.mqtt/#json-schema)
-supports effects, transitions and explicit `supported_color_modes`; a future bridge
-would publish confirmed `state_topic` feedback and availability rather than optimistic
-state, and must reject stale retained commands. No MQTT topics or discovery payloads
-are advertised by this candidate.
+## 5. Test the controls and notification
 
-See [API contract and limitations](smart-light-api.md) for precise ranges, DST rules,
-scope permissions, retry deadlines, reboot behavior and recording audit semantics.
+In the native HA Light card:
+
+1. Turn the lamp off and on. Random acquisition continues while LEDs are off.
+2. Adjust brightness. HA's 100% means the lamp's existing safe maximum, not unrestricted PWM.
+3. Choose a color; this selects Steady Color. HA also accepts RGB commands through
+   its standard color conversion.
+4. Choose **Rainbow** or **Free Color Walk** from the effect selector.
+5. Open **Developer tools → Actions**, select **Open Mind Lamp: Temporary notification**,
+   choose the lamp integration entry, and use a five-second solid or pulse notification.
+6. Let it expire, or select **Open Mind Lamp: Cancel temporary output** to stop it.
+   The current underlying lighting resumes without restarting its walk. The resumed
+   random color may differ from the color shown before the alert—that is expected.
+
+The dashboard's **Test lamp notification** and **Cancel notification** buttons offer
+a local check too, but do not prove that HA has connected. Quiet hours, calibration,
+recording protections and alert priority can suppress a notification. Check the
+active-output state before assuming it failed. Human visual confirmation is separate
+from a successful LED-command report.
+
+## Temporary changes, schedules and recordings
+
+Normal HA Light commands change RAM settings until another change or reboot. They
+do not write flash. The `underlying_persistence` attribute and **Temporary on lamp**
+dashboard message make that distinction visible. Explicit permanent REST changes
+require a separate owner-enabled permission. Finite transitions do not change random
+sampling or the walk's smoothing parameter.
+
+The lamp's quiet-hours schedule is independent of HA once its clock is set. It supports
+one weekly/overnight interval and seven documented timezone presets. After reboot,
+enabled quiet hours stay dark until an administrator uses **Set clock from browser**.
+RNG acquisition continues. Alerts bypass quiet hours only if explicitly requested
+and permitted by the owner. Locked studies require integration and schedules disabled;
+exploratory visual-intervention records remain descriptive.
+
+## Notifications without writing YAML
+
+Use **Settings → Automations & scenes → Create automation** and the visual action editor:
+
+| Example | Trigger to select | Action and suggested settings |
+|---|---|---|
+| Hall motion | Your motion sensor changes to detected/on | Light: Turn on; lamp target; Free Color Walk; brightness 40%; transition 2 s |
+| Door opens | Your door sensor changes to open/on | Open Mind Lamp: Temporary notification; hue 240, saturation 1, brightness 0.16, pulse, 10 s, priority 1, no quiet bypass |
+| Water leak | Your leak sensor changes to wet/on | Temporary notification; hue 0, saturation 1, brightness 0.32, flash, 60 s, priority 2; enable urgent quiet bypass on the lamp first if desired |
+| Bedtime | A time trigger, for example 22:00 | Light: Turn off with a 3 s transition, or use the independent lamp quiet-hours schedule |
+
+The lamp is not a safety-certified leak alarm. Keep a primary alarm; actions can fail
+when offline, locked or at capacity. The action editor exposes the real supported
+fields; priority 0 gives an expiring manual override. Cancel optionally accepts one
+request ID, or cancels all transient output if omitted.
+
+## Troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| Integration is not listed | Check the exact `manifest.json` path, restart HA Core, then refresh the browser. This package is a custom integration, not an already bundled HA integration. |
+| Cannot connect | Confirm the numeric LAN address, same reachable network and no guest isolation. A phone's isolated lamp AP connection does not establish HA reachability. |
+| Invalid key | Enable control on the lamp. Use the dedicated key, not the admin token or Wi-Fi password. After replacement, complete HA reauthentication. |
+| Version/API mismatch | Use the linked API-v1 package and compatible firmware. Stock v0.3.0 and older dev.6 do not implement these endpoints. Do not flash another image without approval. |
+| Copy button cannot copy | Local HTTP may block clipboard APIs. Use the explained manual Show/select/Copy method; do not put the key in a URL. |
+| HA shows unavailable | Check lamp power/network and RNG/LED diagnostics. Use Reconfigure if DHCP changed its address. Reconnection does not reset or reconfigure the lamp. |
+| HA change is not visible | Check quiet hours, active alerts and calibration. The Light entity follows effective output; its attributes identify the underlying mode. |
+| Notification returns an error | Review recording locks, bypass permission, duration and capacity. Do not repeatedly submit commands hoping to bypass a protection. |
+| Schedule remains dark after reboot | Set the lamp clock from a trusted browser; there is no battery-backed or internet-synchronized clock in this implementation. |
+
+## Remove or replace the integration
+
+1. In HA, remove the Open Mind Lamp entry under **Devices & services**. This stops
+   its polling; it does not erase lamp settings, recordings or calibration.
+2. In the lamp dashboard, disable local smart-home control, or replace the connection
+   key to revoke old clients. Disabling cancels transient output; quiet hours are separate.
+3. If no lamp entries remain and you want to remove the software, remove only
+   `/config/custom_components/open_mind_lamp/` and restart HA. Keep other custom integrations.
+
+MQTT and automatic zeroconf pairing remain deferred. See the [versioned API contract](smart-light-api.md)
+for exact limits, authenticated endpoints, retry windows and recording/replay semantics.

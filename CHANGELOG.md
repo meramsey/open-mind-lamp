@@ -2,6 +2,12 @@
 
 ## 0.3.1 — unreleased dashboard improvements
 
+- `0.3.1-dev.2` adds a five-step Connect to Home Assistant panel, dedicated-key
+  clipboard/manual-copy guidance, LAN reachability help and a verified API-v1 ZIP.
+  This UI build is not deployed under the separate 8268d77/dev.1 authorization.
+- Authorized Solo application-only upgrade to 8268d77/dev.1 passed full-flash
+  preservation/readback and bounded live checks; no record was created or deleted.
+
 - Development candidate `0.3.1-dev.1`: optional scoped REST smart-light API and
   Home Assistant custom integration, disabled by default; no cloud or broker.
 - Independent bounded RAM alerts/manual overrides, safe retry deadlines, finite

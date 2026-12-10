@@ -1,4 +1,4 @@
-# Open Mind Lamp Owner's Manual v0.3.1-dev.1
+# Open Mind Lamp Owner's Manual v0.3.1-dev.2
 
 > Development dashboard supplement for the planned v0.3.1 update. Screenshots in
 > this checkout reflect the proposed interface, not the immutable v0.3.0 assets.
@@ -8,7 +8,7 @@
 
 ![Original project rendering of the Solo and Duo fit-prototype enclosures.](../../hardware/enclosures/previews/hero.png)
 
-Open Mind Lamp contributors · Development software edition 0.3.1-dev.1<br>
+Open Mind Lamp contributors · Development software edition 0.3.1-dev.2<br>
 Enclosure design: 1.0-fit-prototype · Software license: MIT
 
 This development manual explains the candidate dashboard and firmware. Illustrations are original project artwork; dashboard examples use synthetic demonstration data. Building or publishing software does not automatically update a lamp already in use.
@@ -138,6 +138,19 @@ parameter in milliseconds (×1,000). It changes the visible fade, never sampling
 Unsaved lighting edits remain in the form through view changes and temporary network interruptions. Hidden advanced edits are not applied by a Simple save. Use **Reload lamp settings** to discard a draft and read the current live values, which may include temporary automation changes. **Temporary on lamp** means a RAM-only lighting command has occurred since the last settings save. A page reload/closed tab is not an unsaved-draft archive.
 
 ### Optional Smart Home and quiet hours
+
+Use **Settings → Connect to Home Assistant** for the five-step checklist: enable
+local control, create/copy the dedicated key, download/install the integration,
+add the lamp in HA, then test the Light card and a temporary notification. The
+[beginner installation guide](../home-assistant.md) includes the real version-matched
+ZIP and exact folder layout; basic setup needs no YAML. Clipboard restrictions on
+local HTTP have a manual Show/select/Copy fallback. Installation requires access to
+HA's configuration directory, not a desktop for everyday lamp control.
+
+The guided panel is a dev.2 source update. The separately authorized and deployed
+8268d77/dev.1 image retains its original Smart Home panel; it was not replaced by
+this UI update. Its equivalent Enable, Create/replace, Test and Cancel controls work
+with the same API-v1 integration package.
 
 <figure class="mobile-figure"><img src="assets/mobile-smart-home.png" class="mobile-shot" width="320" alt="Optional local integration setup and quiet-hours controls, synthetic demonstration."><figcaption>Local integration setup. No credential is included in this illustration.</figcaption></figure>
 

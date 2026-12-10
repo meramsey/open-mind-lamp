@@ -72,6 +72,13 @@ The original handbook does not disclose every numerical threshold or timing rule
 
 Your lamp does not need an Internet connection for normal operation. The dashboard is served directly by the device. For screenshots and setup guidance, see the [Owner's Manual](docs/manuals/owners-manual.md).
 
+### Connect to Home Assistant (development firmware)
+
+Follow the [five-step Home Assistant guide](docs/home-assistant.md) for the verified
+integration ZIP, installation, connection key and first lighting test. No YAML is
+needed for basic setup. This optional integration requires the smart-light v1 API
+in development firmware 0.3.1-dev.1 or later; it is not included in stock v0.3.0.
+
 ### Build your own
 
 The project currently targets the **Waveshare ESP32-S3-Matrix** board and includes printable enclosures for two arrangements:
