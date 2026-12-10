@@ -20,6 +20,7 @@
 #include <inttypes.h>
 #include <memory>
 #include <new>
+#include <utility>
 namespace oml {
 extern const unsigned char index_start[] asm("_binary_index_html_start");
 extern const unsigned char index_end[] asm("_binary_index_html_end");
@@ -96,6 +97,52 @@ static bool authorized(httpd_req_t* r) {
     for (unsigned i=0;i<64;++i) diff|=static_cast<unsigned char>(auth[i+7]^token[i]);
     return diff==0;
 }
+static bool lighting_authorized(httpd_req_t* r) {
+    if(!integration_route(r->uri))return false;
+    char auth[80]{};
+    if(httpd_req_get_hdr_value_len(r,"Authorization")!=71 || httpd_req_get_hdr_value_str(r,"Authorization",auth,sizeof(auth))!=ESP_OK)return false;
+    Lock lock(*app);return app->smart.authorized(auth);
+}
+static cJSON* light_state(int64_t now) {
+    app->smart.update_clock();
+    auto* j=cJSON_CreateObject();if(!j)return nullptr;cJSON_AddNumberToObject(j,"api_version",1);
+    cJSON_AddStringToObject(j,"device_id",app->provenance.device_id);
+    cJSON_AddStringToObject(j,"firmware",esp_app_get_description()->version);
+    cJSON_AddNumberToObject(j,"boot_id",app->rng.boot_id);cJSON_AddNumberToObject(j,"monotonic_ms",now/1000);
+    cJSON_AddNumberToObject(j,"uptime_s",now/1e6);
+    cJSON_AddBoolToObject(j,"available",app->led_ok && !app->health.failed() && entropy_ready_checked());
+    cJSON_AddBoolToObject(j,"rng_healthy",!app->health.failed());cJSON_AddNumberToObject(j,"sample_count",app->health.words);
+    cJSON_AddBoolToObject(j,"recording",app->session.active());cJSON_AddBoolToObject(j,"visual_audit",app->session.visual_audited());
+    cJSON_AddBoolToObject(j,"details_display",duo_role()==DuoRole::DetailsDisplay);
+    cJSON_AddNumberToObject(j,"underlying_mode",static_cast<int>(app->settings.mode));
+    cJSON_AddNumberToObject(j,"active_mode",static_cast<int>(app->color.frame.mode));
+    cJSON_AddBoolToObject(j,"on",app->color.valid && app->color.frame.lit_mask!=0);
+    cJSON_AddNumberToObject(j,"brightness",app->color.frame.brightness/.125);
+    cJSON_AddNumberToObject(j,"hue",app->color.frame.logical_hue);cJSON_AddNumberToObject(j,"saturation",app->color.frame.saturation);
+    cJSON_AddItemToObject(j,"effective_output",color_json(app->color,now));
+    cJSON_AddItemToObject(j,"output_layer",output_audit_json(app->smart.output));
+    cJSON_AddNumberToObject(j,"active_overrides",app->smart.light.active_count(now));
+    auto* overrides=cJSON_AddArrayToObject(j,"overrides");
+    if(!overrides){cJSON_Delete(j);return nullptr;}
+    for(size_t index=0;index<5;++index) {
+        LightCommand command;int64_t started;
+        if(!app->smart.light.active_command(index,now,command,started))continue;
+        auto* row=cJSON_CreateObject();if(!row){cJSON_Delete(j);return nullptr;}cJSON_AddStringToObject(row,"request_id",command.id);
+        cJSON_AddStringToObject(row,"pattern",pattern_name(command.pattern));cJSON_AddNumberToObject(row,"priority",command.priority);
+        cJSON_AddNumberToObject(row,"remaining_s",(started+command.duration_us-now)/1e6);
+        cJSON_AddBoolToObject(row,"selected",!std::strcmp(command.id,app->smart.output.id));
+        cJSON_AddItemToArray(overrides,row);
+    }
+    cJSON_AddBoolToObject(j,"schedule_suppressed",app->smart.suppressed);cJSON_AddBoolToObject(j,"clock_valid",app->smart.clock_valid);
+    cJSON_AddItemToObject(j,"integration",app->smart.configuration());
+    auto* control=cJSON_AddObjectToObject(j,"control");
+    if(!control){cJSON_Delete(j);return nullptr;}
+    cJSON_AddBoolToObject(control,"on",app->settings.enabled);cJSON_AddNumberToObject(control,"brightness",app->settings.brightness/.125);
+    cJSON_AddNumberToObject(control,"hue",app->settings.starting_hue);cJSON_AddNumberToObject(control,"saturation",app->settings.saturation);
+    cJSON_AddNumberToObject(control,"mode",static_cast<int>(app->settings.mode));cJSON_AddNumberToObject(control,"transition_s",0);
+    if(!cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(j,"integration")) || !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(j,"output_layer")) || !cJSON_IsObject(cJSON_GetObjectItemCaseSensitive(j,"effective_output"))) {cJSON_Delete(j);return nullptr;}
+    return j;
+}
 static bool unique_json_keys(const cJSON* item) {
     if (cJSON_IsObject(item)) {
         for (const cJSON* a=item->child;a;a=a->next) {
@@ -134,7 +181,11 @@ static esp_err_t get(httpd_req_t* r) {
     if(!std::strcmp(r->uri,"/manifest.webmanifest")) { httpd_resp_set_type(r,"application/manifest+json"); return httpd_resp_send(r,reinterpret_cast<const char*>(manifest_start),manifest_end-manifest_start); }
     if(!std::strcmp(r->uri,"/icon-192.png")) { httpd_resp_set_type(r,"image/png"); return httpd_resp_send(r,reinterpret_cast<const char*>(icon192_start),icon192_end-icon192_start); }
     if(!std::strcmp(r->uri,"/icon-512.png")) { httpd_resp_set_type(r,"image/png"); return httpd_resp_send(r,reinterpret_cast<const char*>(icon512_start),icon512_end-icon512_start); }
-    if(!authorized(r)) return fail(r,"401 Unauthorized","{\"error\":\"USB onboarding token required\"}");
+    const bool admin=authorized(r);
+    if(!admin && !lighting_authorized(r)) return fail(r,"401 Unauthorized","{\"error\":\"Valid scoped token required\"}");
+    if(!std::strcmp(r->uri,"/api/light/v1/state")) {cJSON* snapshot;{Lock lock(*app);snapshot=light_state(esp_timer_get_time());}if(snapshot)cJSON_AddStringToObject(snapshot,"credential_scope",admin?"administrator":"lighting");return json(r,snapshot);}
+    if(!admin)return fail(r,"403 Forbidden","{\"error\":\"Lighting credential cannot access this operation\"}");
+    if(!std::strcmp(r->uri,"/api/integrations")) {cJSON* snapshot;{Lock lock(*app);snapshot=light_state(esp_timer_get_time());}return json(r,snapshot);}
     if(!std::strcmp(r->uri,"/api/rng/trace") || !std::strncmp(r->uri,"/api/rng/trace?",15)) {
         uint64_t after=0;
         if (httpd_req_get_url_query_len(r)) {
@@ -157,6 +208,7 @@ static esp_err_t get(httpd_req_t* r) {
             s->session_status=app->session.status();
             s->ready=entropy_ready_checked(); s->calibration_active=app->calibration.active();
             s->experiment_active=app->session.active(); s->now_us=esp_timer_get_time();
+            s->output_schema=true;
         }
         return send_trace(r,*s,after);
     }
@@ -216,6 +268,11 @@ static esp_err_t get(httpd_req_t* r) {
         cJSON_AddItemToObject(j,"network",network_status()); cJSON_AddItemToObject(j,"session",current.session.status());
         cJSON_AddItemToObject(j,"duo",duo_status(now));
         cJSON_AddItemToObject(j,"palette",palette_status_json(current.color_modes,current.settings));
+        auto* smart=cJSON_AddObjectToObject(j,"smart_home");
+        cJSON_AddStringToObject(smart,"layer",layer_name(current.smart.output.layer));
+        cJSON_AddBoolToObject(smart,"schedule_suppressed",current.smart.suppressed);
+        cJSON_AddNumberToObject(smart,"underlying_mode",static_cast<int>(current.settings.mode));
+        cJSON_AddNumberToObject(smart,"active_overrides",current.smart.light.active_count(now));
         status_response=json(r,j);
     });
     if(routed) return status_response;
@@ -228,9 +285,42 @@ static esp_err_t get(httpd_req_t* r) {
 }
 static esp_err_t post(httpd_req_t* r) {
     headers(r);
-    if(!authorized(r)) return fail(r,"401 Unauthorized","{\"error\":\"Invalid token\"}");
+    const bool admin=authorized(r);
+    if(!admin && !lighting_authorized(r)) return fail(r,"401 Unauthorized","{\"error\":\"Invalid token or scope\"}");
     cJSON* j=body(r);
     if(!j) { httpd_resp_set_hdr(r,"Connection","close"); return fail(r,"400 Bad Request","{\"error\":\"Expected a JSON object, maximum 2048 bytes, depth 8, unique keys\"}"); }
+    if(integration_route(r->uri)) {
+        const auto reply=[&]()->std::pair<const char*,const char*> {
+        Lock lock(*app);const int64_t now=esp_timer_get_time();LightCommand command;
+        const uint8_t action=!std::strcmp(r->uri,"/api/light/v1/control")?2:!std::strcmp(r->uri,"/api/light/v1/cancel")?1:0;
+        const bool route=!std::strcmp(r->uri,"/api/light/v1/control")||!std::strcmp(r->uri,"/api/light/v1/cancel")||!std::strcmp(r->uri,"/api/light/v1/alert");
+        const bool valid=route&&parse_light_command(j,action,command);cJSON_Delete(j);
+        if(!valid)return {"400 Bad Request","{\"error\":\"Invalid v1 command fields\"}"};
+        if(duo_role()==DuoRole::DetailsDisplay || (app->session.active() && (action==2 || !app->session.visual_audited())) || (action==2 && app->calibration.active()))
+            return {"409 Conflict","{\"error\":\"Output role or active recording/calibration protects this operation\"}"};
+        auto result=app->smart.light.submit(command,now,app->color.frame.brightness,action==1,true);
+        if(result==CommandResult::Applied && action==2) {
+            Settings next=app->settings;next.enabled=command.enabled;next.brightness=command.brightness;
+            next.starting_hue=command.hue;next.saturation=command.saturation;next.mode=static_cast<Mode>(command.mode);
+            if(!oml::valid(next) || (command.persist && !save_settings(next)))return {"503 Service Unavailable","{\"error\":\"Lighting settings could not be saved\"}"};
+            const auto before=app->settings;app->settings=next;++app->revision;
+            if(palette_changed(before,next))app->color_modes.reset(next.mode,next);
+            app->rng.settings_changed(next,app->health.words,now,app->revision,before.sensitivity,false,palette_changed(before,next),app->color_modes);
+        }
+        if(result==CommandResult::Applied)result=app->smart.light.submit(command,now,app->color.frame.brightness,action==1,false,app->color.frame.logical_hue,app->color.frame.saturation);
+        if(result==CommandResult::Applied || result==CommandResult::Duplicate)return {"200 OK",result==CommandResult::Duplicate?"{\"ok\":true,\"duplicate\":true}":"{\"ok\":true,\"duplicate\":false}"};
+        return {result==CommandResult::Forbidden?"403 Forbidden":result==CommandResult::Full?"429 Too Many Requests":result==CommandResult::Invalid?"400 Bad Request":"409 Conflict",
+            "{\"error\":\"Disabled, disallowed bypass/persistence, stale boot/deadline, full capacity or conflicting request ID\"}"};
+        }();
+        return fail(r,reply.first,reply.second); // never hold acquisition mutex during socket writes
+    }
+    if(!admin){cJSON_Delete(j);return fail(r,"403 Forbidden","{\"error\":\"Administrative credential required\"}");}
+    if(!std::strcmp(r->uri,"/api/integrations") || !std::strcmp(r->uri,"/api/integrations/clock")) {
+        Lock lock(*app);
+        if(app->session.active()||app->calibration.active()){cJSON_Delete(j);return fail(r,"409 Conflict","{\"error\":\"Finish recording/calibration before configuration changes\"}");}
+        if(!std::strcmp(r->uri,"/api/integrations/clock")) {const bool ok=app->smart.set_clock(j);cJSON_Delete(j);return fail(r,ok?"200 OK":"400 Bad Request",ok?"{\"ok\":true}":"{\"error\":\"Expected utc_seconds\"}");}
+        auto* response=app->smart.configure(j,!app->health.failed() && entropy_ready_checked());cJSON_Delete(j);return response?json(r,response):fail(r,"400 Bad Request","{\"error\":\"Invalid configuration, storage or entropy unavailable\"}");
+    }
     bool ok=false; const char* error="Operation unavailable or invalid parameters";
     {
         Lock lock(*app);
@@ -300,12 +390,13 @@ static esp_err_t post(httpd_req_t* r) {
             if (step_request(j,run,step) && app->calibration.matches(run,step)) { app->calibration.cancel(); ok=true; }
             error="Refresh status before cancelling this calibration run";
         } else if(!std::strcmp(r->uri,"/api/session/start")) {
-            if(duo_role()!=DuoRole::DetailsDisplay && !app->calibration.active() &&
+            const bool visual=app->smart.light.enabled || app->smart.light.quiet.enabled;
+            if(!(visual && cJSON_HasObjectItem(j,"study")) && duo_role()!=DuoRole::DetailsDisplay && !app->calibration.active() &&
                !app->health.failed() && entropy_ready() && app->led_ok) {
                 ok=app->session.start(j,app->settings,hardware_source_name,app->settings.starting_hue,
                                       app->health.state(),app->provenance,app->provenance_valid,app->rng.boot_id,
-                                      app->walk_reset_count+1);
-                if(ok) { ++app->revision; app->reset_walk(app->settings.starting_hue,"trial_start",now); }
+                                      app->walk_reset_count+1,visual);
+                if(ok) { ++app->revision; app->reset_walk(app->settings.starting_hue,"trial_start",now);app->session.visual_output(app->smart.output,esp_timer_get_time(),app->color.valid); }
             }
             error="Export and clear previous trial; provide condition, direction, protocol, samples and client_utc; RNG must be healthy";
         } else if(!std::strcmp(r->uri,"/api/session/stop")) { app->session.stop("user_stopped"); ok=true;

@@ -26,7 +26,7 @@ FetchContent_MakeAvailable(cjson)
 add_library(color_test_support STATIC
     ../main/lighting/core.cpp ../main/lighting/color.cpp ../main/lighting/calibration.cpp
     ../main/lighting/matrix.cpp ../main/api/color_json.cpp ../main/api/rng_json.cpp ../main/storage/settings.cpp
-    platform.cpp)
+    ../main/lighting/smart_light.cpp ../main/api/smart_home.cpp platform.cpp)
 target_compile_features(color_test_support PUBLIC cxx_std_17)
 target_include_directories(color_test_support PUBLIC stubs ../main ${cjson_SOURCE_DIR})
 target_link_libraries(color_test_support PUBLIC cjson)
@@ -93,3 +93,9 @@ target_link_libraries(bounded_json_test PRIVATE cjson)
 target_compile_options(bounded_json_test PRIVATE -Wall -Wextra -Werror -fsanitize=undefined -fno-sanitize-recover=all)
 target_link_options(bounded_json_test PRIVATE -fsanitize=undefined)
 add_test(NAME bounded_json COMMAND bounded_json_test)
+
+add_executable(smart_light_test smart_light_test.cpp)
+target_link_libraries(smart_light_test PRIVATE color_test_support)
+add_test(NAME smart_light COMMAND smart_light_test)
+add_executable(smart_output_fixture smart_output_fixture.cpp)
+target_link_libraries(smart_output_fixture PRIVATE color_test_support)

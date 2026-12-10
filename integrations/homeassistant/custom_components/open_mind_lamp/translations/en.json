@@ -1,0 +1,12 @@
+{
+  "title": "Open Mind Lamp",
+  "config": {
+    "step": {
+      "user": {"title": "Connect your local lamp", "description": "Enable Smart Home on the lamp dashboard and create a dedicated integration credential. Use its LAN IPv4 address, not a public address.", "data": {"host": "Local IPv4 address", "token": "Integration credential"}},
+      "reauth_confirm": {"title": "Reconnect the same lamp", "data": {"host": "Local IPv4 address", "token": "New integration credential"}},
+      "reconfigure": {"title": "Update this lamp's address or credential", "data": {"host": "Local IPv4 address", "token": "Integration credential"}}
+    },
+    "error": {"cannot_connect": "Cannot reach a supported local measurement lamp.", "invalid_auth": "Enable smart-home control and check its integration credential."},
+    "abort": {"already_configured": "This lamp is already configured.", "wrong_device": "This address belongs to another lamp.", "reauth_successful": "Credential updated."}
+  }
+}

@@ -2,6 +2,16 @@
 
 ## 0.3.1 — unreleased dashboard improvements
 
+- Development candidate `0.3.1-dev.1`: optional scoped REST smart-light API and
+  Home Assistant custom integration, disabled by default; no cloud or broker.
+- Independent bounded RAM alerts/manual overrides, safe retry deadlines, finite
+  output transitions, revocable credentials and explicit persistence permissions.
+- Local quiet-hours prerequisite with weekday/overnight/DST rules and fail-dark
+  behavior until a trusted local clock is supplied after reboot.
+- Output-layer diagnostic replay and bounded visual-interval audit for exploratory
+  recordings; locked studies require automation/schedules disabled. RNG acquisition
+  and ambient palette/walk continue through output overrides.
+
 - Keep Apply visible while scrolling Lighting, with draft counts and protection
   against restarting with unapplied settings.
 - Compact the color/status card; keep phone landscape and tablets in a readable

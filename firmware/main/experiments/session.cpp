@@ -1,4 +1,5 @@
 #include "session.hpp"
+#include "api/smart_home.hpp"
 #include "lighting/color_modes.hpp"
 #include "esp_spiffs.h"
 #include "esp_partition.h"
@@ -109,7 +110,9 @@ static uint32_t recover_header_schema(const char* filename,char* line) {
         const size_t key_count=schema->valueint==1
             ? sizeof(schema1_keys)/sizeof(schema1_keys[0])
             : sizeof(schema2_keys)/sizeof(schema2_keys[0]);
-        bool exact=cJSON_GetArraySize(header)==static_cast<int>(key_count);
+        const auto* audit=cJSON_GetObjectItemCaseSensitive(header,"visual_policy");
+        const bool audited=schema->valueint==2 && cJSON_IsString(audit) && !std::strcmp(audit->valuestring,"output-layer-intervals-v1");
+        bool exact=cJSON_GetArraySize(header)==static_cast<int>(key_count+(audited?1:0));
         for (const cJSON* a=header->child;exact && a;a=a->next) {
             if (!a->string) { exact=false; break; }
             for (const cJSON* b=a->next;b;b=b->next)
@@ -143,7 +146,7 @@ static bool recovered_integer(const cJSON* value,double maximum=9007199254740991
 static bool recover_terminal_footer(const char* filename,uint32_t schema,RecoveredSession& recovered,char* line) {
     FILE* file=std::fopen(filename,"rb");
     if(!file) return false;
-    bool valid=true, header=false, footer=false, unhealthy=false, color=false;
+    bool valid=true, header=false, footer=false, unhealthy=false, color=false,visual=false;
     double start_us=0,last_us=0;
     RecoveredSession result;
     // Validate the bounded stream, not just its last line: a valid footer cannot
@@ -170,6 +173,7 @@ static bool recover_terminal_footer(const char* filename,uint32_t schema,Recover
                 result.planned=static_cast<uint32_t>(planned->valuedouble);
                 std::strcpy(result.id,id->valuestring); start_us=get("start_us")->valuedouble;
                 color=schema==2 && cJSON_IsObject(get("color_outcome")); header=true;
+                visual=schema==2 && cJSON_IsString(get("visual_policy")) && !std::strcmp(get("visual_policy")->valuestring,"output-layer-intervals-v1");
             }
         } else if (valid && !std::strcmp(type->valuestring,"sample")) {
             const auto* word=get("word"); const auto* time=get("t_us");
@@ -207,7 +211,7 @@ static bool recover_terminal_footer(const char* filename,uint32_t schema,Recover
             }
         } else if (valid) {
             valid=schema==2 && (!std::strcmp(type->valuestring,"event") ||
-                !std::strcmp(type->valuestring,"color_choice"));
+                !std::strcmp(type->valuestring,"color_choice") || (visual && !std::strcmp(type->valuestring,"visual_output")));
         }
         cJSON_Delete(record);
     }
@@ -272,8 +276,9 @@ bool Session::sync() { return file_ && file_ops_.flush(file_)==0 && file_ops_.sy
 
 bool Session::start(const cJSON* r, const Settings& settings, const char* source, double hue,
                     const HealthState& health, const SessionProvenance& provenance,
-                    bool provenance_valid, uint32_t boot_id, uint64_t next_walk_reset_count) {
+                    bool provenance_valid, uint32_t boot_id, uint64_t next_walk_reset_count,bool visual_audit) {
     if (!ready_ || active() || available() || !cJSON_IsObject(r)) return false;
+    if(visual_audit && cJSON_HasObjectItem(r,"study"))return false;
     const auto* n=cJSON_GetObjectItemCaseSensitive(r,"samples");
     const auto* label=cJSON_GetObjectItemCaseSensitive(r,"condition");
     const auto* direction=cJSON_GetObjectItemCaseSensitive(r,"direction");
@@ -333,17 +338,19 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     }
     size_t total=0,used=0;
     const uint64_t color_event_reserve=color_protocol_?static_cast<uint64_t>(color_blocks_)*160:0;
-    const uint64_t required=static_cast<uint64_t>(n->valueint)*192+color_event_reserve+16384;
+    const uint64_t required=static_cast<uint64_t>(n->valueint)*192+color_event_reserve+16384+(visual_audit?65536:0);
     if (esp_spiffs_info("sessions",&total,&used)!=ESP_OK || total<used || total-used<required) {
         io_failed_=true; std::strcpy(reason_,"storage_preflight_failed"); return false;
     }
     count_=0; attempts_=0; ones_=0; integrity_=AcquisitionIntegrity{}; event_sequence_=0;
+    visual_audit_=visual_audit;visual_seen_=false;visual_count_=0;
     color_choices_logged_=color_choices_recorded_=color_choices_missed_=color_hits_=0;
     stopping_=false; io_failed_=false; committed_=false; export_final_path_=false; schema_version_=2;
     completion_=DurableCompletion{};
     planned_=n->valueint; start_=esp_timer_get_time();
     std::snprintf(id_,sizeof(id_),"%08" PRIx32 "%08" PRIx32,esp_random(),esp_random());
     cJSON* header=cJSON_CreateObject();
+    if(visual_audit_)cJSON_AddStringToObject(header,"visual_policy","output-layer-intervals-v1");
     cJSON_AddStringToObject(header,"type","header");
     cJSON_AddNumberToObject(header,"schema",2);
     cJSON_AddStringToObject(header,"id",id_);
@@ -459,6 +466,20 @@ bool Session::start(const cJSON* r, const Settings& settings, const char* source
     std::strcpy(reason_,"running"); return true;
 }
 
+void Session::visual_output(const OutputAudit& output,int64_t now,bool transmitted) {
+    if(!active() || !visual_audit_ || (visual_seen_ && same_audit(last_visual_,output) && transmitted))return;
+    if(visual_count_>=64) {completion_.write_result(false);io_failed_=true;stop("storage_error");return;}
+    auto* record=output_audit_json(output);
+    if(record) {
+        cJSON_AddStringToObject(record,"type","visual_output");cJSON_AddNumberToObject(record,"seq",visual_count_);
+        cJSON_AddNumberToObject(record,"t_us",now-start_);cJSON_AddBoolToObject(record,"transmitted",transmitted);
+    }
+    char* text=record && cJSON_GetArraySize(record)==18?cJSON_PrintUnformatted(record):nullptr;cJSON_Delete(record);
+    const bool ok=text && std::strlen(text)<1024 && write_line(text) && sync();
+    cJSON_free(text);
+    if(!ok){completion_.write_result(false);io_failed_=true;stop("storage_error");return;}
+    ++visual_count_;visual_seen_=true;last_visual_=output;
+}
 bool Session::event(const char* kind, int64_t now, uint64_t missed, int64_t attempt_index) {
     if (!file_ || io_failed_) return false;
     char record[256], attempt[24];

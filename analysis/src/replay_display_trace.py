@@ -19,6 +19,7 @@ except ModuleNotFoundError:
 PALETTE_V1=(0.0,28.0,55.0,120.0,180.0,240.0,275.0,315.0)
 HEALTH_ALGORITHM='health-v1-lsb-window-1024-run-64-balance-384-640'
 TRACE_CONTRACT='raw-attempts-commits-and-transmitted-frames-v1'
+OUTPUT_CONTRACT='raw-attempts-commits-and-output-layers-v2'
 
 
 def require(ok,message):
@@ -124,7 +125,7 @@ def color_frame_expected(settings,palette,walk_render,event):
     saturation=settings['saturation']
     if mode in (7,8,9): saturation*=palette['saturation']
     brightness=settings['brightness'] if settings['enabled'] else 0.0
-    if mode==2: brightness*=.55+.45*math.sin(event['color_seconds']*1.2566370614)
+    if mode==2: brightness*=.55+.45*math.sin(event['frame']['color_seconds']*1.2566370614)
     rgb=command_rgb(hue,saturation,brightness,settings)
     logical=[rounded(channel*255) for channel in hsv_channels(hue,saturation)]
     if mode==3: mask=(1<<settings['pixel']) if settings['enabled'] else 0
@@ -132,7 +133,7 @@ def color_frame_expected(settings,palette,walk_render,event):
     else: mask=(1<<64)-1 if settings['enabled'] else 0
     if not mask or not any(rgb): mask=0; rgb=[0,0,0]
     wire=rgb if settings['rgb_order'] else [rgb[1],rgb[0],rgb[2]]
-    return {'mode_id':mode,'walk_hue':(0.0 if mode==4 else
+    return {'mode_id':mode,'walk_hue':(0.0 if mode==4 and event['frame'].get('calibration_run',0)>0 else
         palette['rendered'] if mode in (7,8,9) else walk_render['after']),
         'logical_hue':wrap(hue),'saturation':saturation,'brightness':brightness,
         'logical_rgb':logical,'commanded_rgb':rgb,'wire_bytes':wire,
@@ -145,7 +146,7 @@ def verify_checkpoint_frame(checkpoint):
     if not frame['valid']: return False
     settings=checkpoint['settings']; mode=frame['mode']; hue=frame['logical_hue']; sat=frame['saturation']
     rgb_order=frame['channel_order']=='RGB'
-    gains=(1,1,1) if mode==4 else (settings['gain_red'],settings['gain_green'],settings['gain_blue'])
+    gains=(1,1,1) if mode==4 and frame.get('calibration_run',0)>0 else (settings['gain_red'],settings['gain_green'],settings['gain_blue'])
     channels=hsv_channels(hue,sat)
     logical=[rounded(channel*255) for channel in channels]
     commanded=[rounded(min(32,max(0,channel**2.2*min(.125,max(0,frame['brightness']))*gain*255)))
@@ -317,6 +318,26 @@ def replay_events(events,state):
                 actual=frame[key]
                 if isinstance(value,float): require(close(actual,value),f'frame field {key} differs from replay')
                 else: require(actual==value,f'frame field {key} differs from replay')
+            if 'output_audit' in event:
+                from output_layers import validate_audit,output_brightness
+                audit=validate_audit(event['output_audit']);actual=event['effective_frame']
+                require(actual['valid'] is event['transmission_success'] and actual['frame_id']==event['frame_id'],'Effective frame transmission accounting differs')
+                effective=dict(expected)
+                if audit['layer'] not in ('ambient','calibration','duo'):
+                    now=round(event['frame']['color_seconds']*1e6)
+                    brightness,on=output_brightness(audit,now,expected['brightness'])
+                    progress=min(1,max(0,now-audit['start_us'])/audit['transition_us']) if audit['transition_us'] else 1
+                    target_hue=expected['logical_hue'] if audit['follow_ambient'] else audit['hue']
+                    hue=wrap(audit['start_hue']+((target_hue-audit['start_hue']+180)%360-180)*progress)
+                    saturation=audit['start_saturation']+((expected['saturation'] if audit['follow_ambient'] else audit['saturation'])-audit['start_saturation'])*progress
+                    output_settings=dict(settings,mode=0,starting_hue=hue,saturation=saturation,brightness=brightness,enabled=on)
+                    effective=color_frame_expected(output_settings,state['palette'],step,event)
+                    effective['walk_hue']=expected['walk_hue']
+                for key,value in effective.items():
+                    if key=='rgb_order':continue
+                    mapped='mode' if key=='mode_id' else key
+                    if isinstance(value,float):require(close(actual[mapped],value),'effective output does not replay: '+key)
+                    else:require(actual[mapped]==value,'effective output does not replay: '+key)
             require(event['frame_id']==state['last_frame_id']+(1 if event['transmission_success'] else 0),
                     'frame identity does not match transmission success/failure')
             state['last_frame_id']=event['frame_id']; state['frames']+=1
@@ -359,7 +380,7 @@ def verify_snapshots(snapshots,allow_test=False):
     state=None; last_seq=None; results=[]
     for snapshot in snapshots:
         require(snapshot.get('type')=='rng_pipeline_trace' and snapshot.get('schema')==2 and
-            snapshot.get('trace_contract')==TRACE_CONTRACT and
+            snapshot.get('trace_contract') in (TRACE_CONTRACT,OUTPUT_CONTRACT) and snapshot.get('trace_contract')==first.get('trace_contract') and
             (snapshot.get('device_id'),snapshot.get('boot_id'))==identity,
             'unsupported trace schema/identity or a boot change occurred')
         snapshot_events=snapshot.get('events',[])
@@ -370,6 +391,7 @@ def verify_snapshots(snapshots,allow_test=False):
             state=init_state(checkpoint); last_seq=checkpoint['event_seq']
             continue
         for event in snapshot_events:
+            if snapshot.get('trace_contract')==OUTPUT_CONTRACT and event.get('kind')=='frame':require('output_audit' in event and 'effective_frame' in event,'Missing effective output evidence')
             if state is None:
                 require(event.get('kind')=='reset','trace does not begin from an actual production walk reset')
                 state=reset_state(event)
@@ -401,8 +423,10 @@ def verify_collector(records,allow_test=False):
 
     def validate_metadata(candidate,checkpoint):
         require(isinstance(candidate,dict) and candidate.get('type')=='rng_pipeline_trace' and
-                candidate.get('schema')==2 and candidate.get('trace_contract')==TRACE_CONTRACT,
-                'unsupported collector checkpoint/snapshot contract')
+                candidate.get('schema')==2 and candidate.get('trace_contract') in (TRACE_CONTRACT,OUTPUT_CONTRACT),
+                 'unsupported collector checkpoint/snapshot contract')
+        if not checkpoint and metadata is not None:
+            require(candidate['trace_contract']==metadata['trace_contract'],'Trace contract changed within a boot segment')
         require(type(candidate.get('latest_seq')) is int and candidate['latest_seq']>=1 and
                 type(candidate.get('oldest_seq')) is int and
                 1<=candidate['oldest_seq']<=candidate['latest_seq'],
@@ -532,6 +556,8 @@ def verify_collector(records,allow_test=False):
     require(gap_records==0,'collector recorded dropped device events; exact replay fails closed')
     results=[]
     for segment_metadata,segment_stream,segment_endpoint in segments:
+        if segment_metadata.get('trace_contract')==OUTPUT_CONTRACT:
+            require(all('output_audit' in e and 'effective_frame' in e for e in segment_stream if e.get('kind')=='frame'),'Missing effective output evidence')
         state=init_state(segment_metadata['replay_checkpoint'])
         state=replay_events(segment_stream,state)
         require(state['last_event_seq']==segment_endpoint,

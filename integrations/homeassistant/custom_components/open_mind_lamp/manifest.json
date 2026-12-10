@@ -1,0 +1,12 @@
+{
+  "domain": "open_mind_lamp",
+  "name": "Open Mind Lamp",
+  "version": "0.3.1-dev.1",
+  "config_flow": true,
+  "documentation": "https://github.com/meramsey/open-mind-lamp/blob/mobile-ux-v0.3.1/docs/home-assistant.md",
+  "issue_tracker": "https://github.com/meramsey/open-mind-lamp/issues",
+  "codeowners": ["@meramsey"],
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "requirements": []
+}

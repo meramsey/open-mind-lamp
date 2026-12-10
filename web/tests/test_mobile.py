@@ -206,6 +206,69 @@ class MobileTests(unittest.TestCase):
                 self.assertGreaterEqual(ratio(colors['border'],colors['background']),3)
             browser.close()
 
+    def test_integration_panel_local_setup_alert_and_secret_handling(self):
+        with sync_playwright() as p:
+            for engine in (p.chromium,p.webkit,p.firefox):
+                with self.subTest(engine=engine.name):
+                    browser=engine.launch();page=browser.new_page(viewport={'width':390,'height':844},has_touch=True)
+                    self.connect(page)
+                    config={'enabled':False,'allow_persistent':False,'credential_set':False,'schedule':{
+                        'enabled':False,'start_minute':1320,'end_minute':420,'days':127,'timezone':'UTC0',
+                        'allow_alerts':False,'allow_urgent':False,'allow_manual':False}}
+                    status={'api_version':1,'integration':config,'clock_valid':False,'schedule_suppressed':False,
+                        'output_layer':{'layer':'ambient'},'active_overrides':0,'boot_id':42,'monotonic_ms':1000}
+                    commands=[]
+                    def route(request):
+                        path=request.request.url.split('/api/')[1]
+                        if request.request.method=='GET':return request.fulfill(json=status)
+                        data=request.request.post_data_json;commands.append((path,data))
+                        if path=='integrations':
+                            config.update({k:v for k,v in data.items() if k!='rotate_credential'})
+                            return request.fulfill(json=dict(config,new_credential='b'*64))
+                        if path=='light/v1/alert':
+                            status['active_overrides']=1
+                            status['overrides']=[{'request_id':data['request_id'],'pattern':data['pattern'],'priority':data['priority'],'remaining_s':5,'selected':True}]
+                        if path=='light/v1/cancel':status['active_overrides']=0;status['overrides']=[]
+                        return request.fulfill(json={'ok':True})
+                    page.route('**/api/integrations',route);page.route('**/api/light/v1/*',route)
+                    page.locator('#integration-panel > summary').click()
+                    expect(page.locator('#integration-state')).to_contain_text('Local control disabled')
+                    self.assertEqual(commands,[])
+                    page.locator('#integration-form [name=enabled]').check()
+                    page.locator('#integration-form button').click()
+                    expect(page.locator('#integration-state')).to_contain_text('Local control enabled')
+                    expect(page.locator('#integration-token')).to_have_attribute('type','password')
+                    self.assertNotIn('b'*64,page.locator('body').inner_text())
+                    self.assertNotIn('b'*64,page.evaluate('JSON.stringify(localStorage)'))
+                    page.locator('#integration-test').click()
+                    expect(page.locator('#notice')).not_to_contain_text('Invalid')
+                    page.wait_for_timeout(400)
+                    alert=next(data for path,data in commands if path=='light/v1/alert')
+                    self.assertEqual(alert['hue'],240);self.assertEqual(alert['duration_s'],5)
+                    self.assertFalse(alert['bypass_quiet']);self.assertEqual(len(alert['request_id']),32)
+                    page.locator('#integration-alerts button').click()
+                    expect(page.locator('#integration-alerts button')).to_have_count(0)
+                    self.assertTrue(any(data.get('target_id')==alert['request_id'] for path,data in commands if path=='light/v1/cancel'))
+                    page.locator('#integration-cancel').click();page.wait_for_timeout(200)
+                    self.assertTrue(any(path=='light/v1/cancel' for path,data in commands))
+                    self.state['session']['active']=True
+                    expect(page.locator('#integration-form button')).to_be_disabled(timeout=10000)
+                    self.assertLessEqual(page.evaluate('document.documentElement.scrollWidth'),390)
+                    held=[]
+                    def delayed(request):
+                        if request.request.method=='GET':return request.fulfill(json=status)
+                        held.append(request)
+                    page.route('**/api/integrations',delayed)
+                    self.state['session']['active']=False
+                    expect(page.locator('#integration-form button')).to_be_enabled(timeout=10000)
+                    page.locator('#integration-form button').click()
+                    page.wait_for_timeout(100);self.assertEqual(len(held),1)
+                    page.locator('#logout').click()
+                    held[0].fulfill(json=dict(config,new_credential='c'*64));page.wait_for_timeout(100)
+                    expect(page.locator('#integration-token')).to_have_value('')
+                    expect(page.locator('#integration-secret')).to_be_hidden()
+                    browser.close()
+
     def test_everyday_controls_sticky_apply_and_scroll_guard(self):
         with sync_playwright() as p:
             for engine in (p.chromium,p.firefox,p.webkit):
@@ -246,7 +309,7 @@ class MobileTests(unittest.TestCase):
                         page.locator('#lighting-help').tap()
                         expect(page.locator('#fade-help')).to_be_visible()
                         self.assertGreaterEqual(page.locator('.power-control').bounding_box()['height'],44)
-                        page.locator('[name=enabled]').uncheck()
+                        page.locator('#controls [name=enabled]').uncheck()
                         page.locator('#apply-settings').click()
                         expect(page.locator('#notice')).to_contain_text('Settings applied')
                         self.assertEqual(self.writes[-1],('settings',{'enabled':False}))

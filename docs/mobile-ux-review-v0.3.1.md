@@ -27,8 +27,8 @@ home-network and private-token onboarding are already documented.
 
 No artificial rainbow animation, new preset, device API or scientific-engine change
 was introduced. Existing AP/shortcut/security behavior is retained, not reimplemented.
-Firmware VERSION remains 0.3.0 until a separately approved version-finalization step;
-these development builds must not be distributed as the official 0.3.0 image.
+The initial mobile-only review retained VERSION 0.3.0. The subsequent authorized
+smart-home/schedule development now uses 0.3.1-dev.1; neither is an official release.
 
 ## Reproduce the UI review
 
@@ -45,3 +45,17 @@ Lighting, drafts and advanced long forms at 320×740, 390×844, 844×390, 768×1
 1280×900 in Chromium, Firefox and WebKit, with overflow/page-error checks and Apply
 geometry. Real Android/iOS browser chrome, safe areas and keyboards still require
 physical-phone acceptance; engine emulation is not that testing. No lamp is accessed.
+
+## Smart Home extension
+
+The optional **Smart Home and quiet hours** card follows the other settings. Its
+collapsed panel keeps normal lighting uncluttered. It reads configuration only when
+opened, preserves configuration drafts, masks one-time integration credentials,
+and offers a low-brightness test plus per-alert/all-alert cancellation. Logout and
+authentication failure forget the displayed credential; a late response cannot
+repopulate it after logout. The review capture tool now includes this sixth screen.
+
+Use the [Owner's Manual](manuals/owners-manual.md#optional-smart-home-and-quiet-hours)
+for phone setup and the [Home Assistant guide](home-assistant.md) for installation.
+Quiet-hours permissions and persistence are explicit owner choices, not automatic
+side effects of connecting Home Assistant or opening the panel.

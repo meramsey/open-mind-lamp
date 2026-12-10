@@ -88,7 +88,7 @@ async function api(path, data) {
   });
   if (!response.ok) {
     const detail = await response.json().catch(() => ({}));
-    if (response.status === 401 && token === requestToken) { token = ''; ++epoch; sessionStorage.removeItem('oml-token'); $('login').hidden = false; connected=false; updateLocks(); throw new Error('Token not accepted. Copy the lamp’s admin token again; your form edits are still here.'); }
+    if (response.status === 401 && token === requestToken) { token = ''; ++epoch; sessionStorage.removeItem('oml-token'); $('login').hidden = false; connected=false; forgetIntegrationSecret(); updateLocks(); throw new Error('Token not accepted. Copy the lamp’s admin token again; your form edits are still here.'); }
     throw new Error(detail.error || `Device returned HTTP ${response.status}`);
   }
   return await (path === 'export' ? response.blob() : response.json());
@@ -173,6 +173,10 @@ function showState(state) {
   const command = color.commanded_rgb;
   const modeOption=[...$('controls').elements.namedItem('mode').options].find(option=>Number(option.value)===color.mode);
   $('current-mode').textContent=`Current mode: ${modeOption?.textContent || 'Advanced mode'}`;
+  if(state.smart_home && !['ambient','duo','calibration'].includes(state.smart_home.layer)) {
+    const underlying=[...$('controls').elements.namedItem('mode').options].find(option=>Number(option.value)===state.smart_home.underlying_mode);
+    $('current-mode').textContent=`${state.smart_home.layer==='quiet'?'Quiet hours':state.smart_home.layer==='protection'?'Protective blackout':'Temporary '+state.smart_home.layer} · underlying: ${underlying?.textContent || 'Advanced mode'}`;
+  }
   const maximum=Math.max(...command);
   const preview=maximum>0?command.map(value=>Math.round(value*255/maximum)):[0,0,0];
   $('simple-orb').style.backgroundColor=color.valid?`rgb(${preview.join(', ')})`:'transparent';
@@ -514,6 +518,91 @@ function updateColorBudget() {
 for (const id of ['color-blocks','color-words-per-block']) $(id).addEventListener('input',updateColorBudget);
 updateColorBudget();
 setInterval(colorAge, 500); // Local age display only; no additional API requests.
+
+// Optional panel: read-only refresh, no cloud or automatic credential creation.
+let integrationState=null,integrationDirty=false,integrationPolling=false;
+function integrationLocks() {
+  const locked=!connected || mutationBusy || firmwareChanged || current?.session?.active || current?.calibration?.active;
+  $('integration-fields').disabled=locked || !integrationState;
+  for(const id of ['integration-clock','integration-rotate']) $(id).disabled=locked || !integrationState;
+  const lightLocked=!connected || mutationBusy || firmwareChanged || (current?.session?.active && !integrationState?.visual_audit);
+  for(const id of ['integration-test','integration-cancel']) $(id).disabled=lightLocked || !integrationState?.integration?.enabled;
+  for(const button of document.querySelectorAll('#integration-alerts button'))button.disabled=lightLocked || !integrationState?.integration?.enabled;
+}
+async function refreshIntegration() {
+  if(!connected || integrationPolling || !$('integration-panel').open)return;
+  integrationPolling=true;
+  const requestEpoch=epoch,requestToken=token;
+  try {
+    const state=await api('integrations');
+    if(epoch!==requestEpoch || token!==requestToken || !connected)return;
+    if(!state.integration || state.api_version!==1) throw new Error('This firmware does not support the smart-light v1 API.');
+    integrationState=state;
+    $('integration-state').textContent=`${state.integration.enabled?'Local control enabled':'Local control disabled'} · ${state.clock_valid?'Clock set':'Clock needed'} · ${state.schedule_suppressed?'Quiet hours: light suppressed':'Not suppressed'} · output: ${state.output_layer.layer} · ${state.active_overrides} overrides`;
+    let alerts=$('integration-alerts');
+    if(!alerts){alerts=document.createElement('ul');alerts.id='integration-alerts';$('integration-state').after(alerts);}
+    alerts.replaceChildren(...(state.overrides || []).map(alert=>{
+      const row=document.createElement('li');row.textContent=`${alert.pattern} · priority ${alert.priority}${alert.selected?' · selected':''} · `;
+      const remaining=document.createElement('span');remaining.dataset.expires=String(performance.now()+alert.remaining_s*1000);
+      remaining.textContent=`${Math.ceil(alert.remaining_s)} seconds left `;row.append(remaining);
+      if(typeof alert.request_id!=='string' || !/^[0-9a-f]{32}$/.test(alert.request_id))return row;
+      const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Cancel this alert';
+      cancel.addEventListener('click',run(()=>integrationCommand(true,alert.request_id)));row.append(cancel);return row;
+    }));
+    if(!integrationDirty) {
+      const form=$('integration-form').elements,config=state.integration,q=config.schedule;
+      for(const key of ['enabled','allow_persistent'])form.namedItem(key).checked=config[key];
+      for(const key of ['allow_alerts','allow_urgent'])form.namedItem(key).checked=q[key];
+      form.namedItem('schedule_enabled').checked=q.enabled;
+      form.namedItem('days').value=q.days;form.namedItem('timezone').value=q.timezone;
+      const time=n=>`${String(Math.floor(n/60)).padStart(2,'0')}:${String(n%60).padStart(2,'0')}`;
+      form.namedItem('start').value=time(q.start_minute);form.namedItem('end').value=time(q.end_minute);
+    }
+  } catch(error) {$('integration-state').textContent=error.message;}
+  finally {integrationPolling=false;integrationLocks();}
+}
+function integrationConfig(rotate=false) {
+  const form=$('integration-form').elements,minute=name=>{const [h,m]=form.namedItem(name).value.split(':').map(Number);return h*60+m;};
+  return {enabled:form.namedItem('enabled').checked,allow_persistent:form.namedItem('allow_persistent').checked,rotate_credential:rotate,
+    schedule:{enabled:form.namedItem('schedule_enabled').checked,start_minute:minute('start'),end_minute:minute('end'),
+      days:Number(form.namedItem('days').value),timezone:form.namedItem('timezone').value,
+      allow_alerts:form.namedItem('allow_alerts').checked,allow_urgent:form.namedItem('allow_urgent').checked,
+      allow_manual:integrationState?.integration?.schedule?.allow_manual || false}};
+}
+async function saveIntegration(rotate=false) {
+  if($('integration-fields').disabled)return;
+  const requestEpoch=epoch,requestToken=token;
+  const result=await api('integrations',integrationConfig(rotate));
+  if(epoch!==requestEpoch || token!==requestToken || !connected)return;
+  integrationDirty=false;
+  if(result.new_credential) {$('integration-token').value=result.new_credential;$('integration-token').type='password';$('integration-secret').hidden=false;}
+  await refreshIntegration();notice('Integration settings saved; random acquisition was not changed.');
+}
+$('integration-panel').addEventListener('toggle',()=>{if($('integration-panel').open)refreshIntegration();});
+$('integration-form').addEventListener('input',()=>{integrationDirty=true;});
+$('integration-form').addEventListener('submit',run(()=>saveIntegration()));
+$('integration-rotate').addEventListener('click',run(async()=>{if(confirm('Replace the integration credential and save the displayed integration settings? Existing automation must reconnect with the new credential.'))await saveIntegration(true);}));
+$('integration-clock').addEventListener('click',run(async()=>{await api('integrations/clock',{utc_seconds:Math.floor(Date.now()/1000)});await refreshIntegration();}));
+$('integration-reveal').addEventListener('click',()=>{$('integration-token').type=$('integration-token').type==='password'?'text':'password';});
+function forgetIntegrationSecret() {$('integration-token').value='';$('integration-token').type='password';$('integration-secret').hidden=true;}
+$('integration-dismiss').addEventListener('click',forgetIntegrationSecret);
+$('logout').addEventListener('click',()=>{forgetIntegrationSecret();integrationState=null;integrationLocks();});
+async function integrationCommand(cancel=false,target=null) {
+  await refreshIntegration();if(!integrationState)throw new Error('Read integration status first.');
+  const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);
+  const data={request_id:Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join(''),boot_id:integrationState.boot_id,valid_until_ms:integrationState.monotonic_ms+30000};
+  if(cancel && target)data.target_id=target;
+  if(!cancel)Object.assign(data,{on:true,hue:240,saturation:1,brightness:.16,transition_s:0,duration_s:5,priority:1,pattern:'solid',bypass_quiet:false});
+  await api(cancel?'light/v1/cancel':'light/v1/alert',data);await refreshIntegration();
+}
+$('integration-test').addEventListener('click',run(()=>integrationCommand()));
+$('integration-cancel').addEventListener('click',run(()=>integrationCommand(true)));
+setInterval(()=>{
+  integrationLocks();
+  for(const remaining of document.querySelectorAll('#integration-alerts [data-expires]'))remaining.textContent=`${Math.max(0,Math.ceil((Number(remaining.dataset.expires)-performance.now())/1000))} seconds left `;
+  if(current?.smart_home && integrationState && (current.smart_home.active_overrides!==integrationState.active_overrides || current.smart_home.layer!==integrationState.output_layer.layer))refreshIntegration();
+},1000);
+setInterval(refreshIntegration,15000);
 (async () => { if (token) { try { await poll(); setForm(await api('settings')); } catch (e) { notice(e.message, true); } } })();
 // Single in-flight poll, including on a slow ESP32 or disconnected network.
 (async function loop() { await new Promise(resolve => setTimeout(resolve, 1500)); try { await poll(); } catch (e) { notice(`Connection: ${e.message}. Lamp remains standalone.`, true); } loop(); })();

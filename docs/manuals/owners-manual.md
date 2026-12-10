@@ -1,4 +1,4 @@
-# Open Mind Lamp Owner's Manual v0.3.0
+# Open Mind Lamp Owner's Manual v0.3.1-dev.1
 
 > Development dashboard supplement for the planned v0.3.1 update. Screenshots in
 > this checkout reflect the proposed interface, not the immutable v0.3.0 assets.
@@ -8,10 +8,10 @@
 
 ![Original project rendering of the Solo and Duo fit-prototype enclosures.](../../hardware/enclosures/previews/hero.png)
 
-Open Mind Lamp contributors · Official software edition 0.3.0<br>
+Open Mind Lamp contributors · Development software edition 0.3.1-dev.1<br>
 Enclosure design: 1.0-fit-prototype · Software license: MIT
 
-This manual explains the released dashboard and firmware. Illustrations are original project artwork; dashboard examples use synthetic demonstration data. A software release does not automatically update a lamp already in use.
+This development manual explains the candidate dashboard and firmware. Illustrations are original project artwork; dashboard examples use synthetic demonstration data. Building or publishing software does not automatically update a lamp already in use.
 
 <!-- TOC -->
 ## Contents
@@ -136,6 +136,35 @@ parameter in milliseconds (×1,000). It changes the visible fade, never sampling
 **Advanced** exposes all ten modes, numerical protocol settings, hardware diagnostics, calibration, study controls and Duo. If an advanced mode is already active, Simple shows its current selection rather than silently replacing it. Switching views does not send an API mutation.
 
 Unsaved lighting edits remain in the form through view changes and temporary network interruptions. Hidden advanced edits are not applied by a Simple save. Use **Reload saved settings** to intentionally discard a draft and read the device's values. A page reload/closed tab is not an unsaved-draft archive.
+
+### Optional Smart Home and quiet hours
+
+<figure class="mobile-figure"><img src="assets/mobile-smart-home.png" class="mobile-shot" width="320" alt="Optional local integration setup and quiet-hours controls, synthetic demonstration."><figcaption>Local integration setup. No credential is included in this illustration.</figcaption></figure>
+
+Open **Smart Home and quiet hours → Manage integrations and schedule**. Enable the
+lighting-only API only if needed. Saving creates a dedicated private credential;
+copy it into the optional Home Assistant integration, not an admin-token field.
+Replacing the credential revokes its predecessor and cancels temporary output.
+Ordinary status never reveals it. [Installation and automation examples](../home-assistant.md)
+cover motion, doors, leaks and bedtime.
+
+Quiet hours can darken the LEDs while random acquisition continues. Choose local
+start/end times and one of the supported timezones; every day is the default.
+After reboot, press **Set clock from browser**. Without a trusted clock, an enabled
+schedule stays dark. No internet time server or Home Assistant connection is required
+once the clock is set. Advanced day masks and alert-bypass permissions are expandable.
+
+The five-second blue test is a temporary alert, not a new lamp mode. Cancellation
+and expiry reveal the current underlying light without restarting its walk. Normal
+Home Assistant changes use RAM and disappear on reboot; permanent changes require
+a separately enabled permission and an explicit save. Keep quiet-hours bypass off
+unless a specific automation needs it. Guided calibration/test output and device
+protections take precedence. This is not a safety-certified alarm system.
+
+Locked studies require automation and schedules disabled. Exploratory recordings
+made with them enabled retain visual-intervention records and remain descriptive.
+See the [versioned API](../smart-light-api.md) for bounded duration/queue limits,
+priority, replay, permissions and the difference between transitions and RNG sampling.
 
 ### Home-screen shortcut, not an offline cache
 

@@ -1,6 +1,7 @@
 #pragma once
 #include "lighting/core.hpp"
 #include "lighting/color_modes.hpp"
+#include "lighting/smart_light.hpp"
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -26,6 +27,9 @@ struct TraceEvent {
     HealthState health_state;
     WalkRender render_step;
     ColorFrame frame;
+    ColorFrame effective_frame;
+    OutputAudit output_audit;
+    bool output_tracked=false;
     RGB wire_bytes{0,0,0};
     int32_t palette_index=-1, palette_net=0;
     uint32_t palette_level=0, palette_words=0, activity_word=0;
@@ -37,8 +41,8 @@ struct TraceEvent {
     char reset_id[33]{};
 };
 // v2 adds the complete palette checkpoint (including scores) to each event.
-// Capacity remains fixed at 64: at most 50 KiB for event storage.
-static_assert(sizeof(TraceEvent)<=800,"Keep diagnostic events bounded in the RAM ring");
+// Capacity remains fixed at 64: at most 64 KiB, including output-layer evidence.
+static_assert(sizeof(TraceEvent)<=1024,"Keep diagnostic events bounded in the RAM ring");
 // Always-on, fixed RAM ring: no flash writes, capture mode, sample injection,
 // experiment allocation, or extra hardware RNG reads per sample/poll. A boot
 // nonce is generated once and is never counted as a measurement.

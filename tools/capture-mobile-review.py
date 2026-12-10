@@ -46,6 +46,12 @@ def main():
                     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
                     def api(route):
                         assert route.request.method=='GET','Screenshot review must never mutate settings'
+                        if route.request.url.endswith('/integrations'):
+                            return route.fulfill(json={'api_version':1,'clock_valid':False,'schedule_suppressed':False,
+                                'output_layer':{'layer':'ambient'},'active_overrides':0,'boot_id':42,'monotonic_ms':1000,
+                                'integration':{'enabled':False,'allow_persistent':False,'credential_set':False,
+                                'schedule':{'enabled':False,'start_minute':1320,'end_minute':420,'days':127,'timezone':'UTC0',
+                                            'allow_alerts':False,'allow_urgent':False,'allow_manual':False}}})
                         route.fulfill(json=dict(fixtures.SETTINGS) if route.request.url.endswith('/settings') else state)
                     page.route('**/api/**',api)
                     page.goto(f'http://127.0.0.1:{server.server_port}/')
@@ -68,6 +74,9 @@ def main():
                     page.locator('#view-advanced').click()
                     page.get_by_text('Sampling and hardware',exact=True).click()
                     page.locator('[name=gain_blue]').evaluate("e=>e.scrollIntoView({block:'center'})");capture('advanced-long-form')
+                    page.locator('#view-simple').click();page.locator('#integration-panel > summary').click()
+                    expect(page.locator('#integration-state')).to_contain_text('Local control disabled')
+                    page.locator('#smart-home').evaluate("e=>e.scrollIntoView({block:'start'})");capture('smart-home')
                     row['page_errors']=errors;assert not errors
                     assert all(s['scroll_width']<=width for s in row['states'].values())
                     results.append(row);page.close()
