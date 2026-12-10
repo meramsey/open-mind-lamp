@@ -394,7 +394,7 @@ class BrowserTests(unittest.TestCase):
                         state['color'] = copy.deepcopy(frame)
                         # Read-only refresh; background interval stays at 1500 ms.
                         page.locator('#reload-settings').click()
-                        expect(page.locator('#notice')).to_contain_text('Saved settings loaded')
+                        expect(page.locator('#notice')).to_contain_text('Current lamp settings loaded')
                         if frame['valid']:
                             expected = 'rgb(' + ', '.join(str(c) for c in frame['commanded_rgb']) + ')'
                             expect(page.locator('#orb')).to_have_css('background-color', expected)

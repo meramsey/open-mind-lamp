@@ -135,7 +135,7 @@ parameter in milliseconds (×1,000). It changes the visible fade, never sampling
 
 **Advanced** exposes all ten modes, numerical protocol settings, hardware diagnostics, calibration, study controls and Duo. If an advanced mode is already active, Simple shows its current selection rather than silently replacing it. Switching views does not send an API mutation.
 
-Unsaved lighting edits remain in the form through view changes and temporary network interruptions. Hidden advanced edits are not applied by a Simple save. Use **Reload saved settings** to intentionally discard a draft and read the device's values. A page reload/closed tab is not an unsaved-draft archive.
+Unsaved lighting edits remain in the form through view changes and temporary network interruptions. Hidden advanced edits are not applied by a Simple save. Use **Reload lamp settings** to discard a draft and read the current live values, which may include temporary automation changes. **Temporary on lamp** means a RAM-only lighting command has occurred since the last settings save. A page reload/closed tab is not an unsaved-draft archive.
 
 ### Optional Smart Home and quiet hours
 

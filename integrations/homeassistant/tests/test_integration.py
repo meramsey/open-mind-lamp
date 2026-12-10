@@ -118,6 +118,8 @@ async def test_native_light_modes_color_and_live_state():
     assert entity.is_on is False and entity.extra_state_attributes['schedule_suppressed']
     assert LampBinary(c,'schedule_suppressed','Quiet').is_on
     assert LampSensor(c,'underlying_mode','Mode',None).native_value=='Free Color Walk'
+    c.data['volatile_lighting']=True
+    assert entity.extra_state_attributes['underlying_persistence']=='volatile'
     c.last_update_success=False;assert not entity.available
     c.last_update_success=True;assert entity.available
     assert entity.unique_id=='test-lamp-123456_light'

@@ -39,6 +39,8 @@ checks that the new address belongs to the same lamp.
 State is read every 15 seconds while entities have listeners and refreshed after
 commands. Polling/setup/reconnect send no mutation. The Light follows effective
 output; its attributes distinguish the continuing underlying mode and output layer.
+The `underlying_persistence` attribute distinguishes RAM-only lighting settings from
+saved settings; alerts themselves are always temporary.
 An alert/quiet interval is not a request to switch the underlying mode permanently.
 RNG/LED failures make the Light unavailable; diagnostic sensors still report their
 readable state. A LAN outage makes entities unavailable without changing the lamp.

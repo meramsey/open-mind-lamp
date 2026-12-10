@@ -115,6 +115,7 @@ static cJSON* light_state(int64_t now) {
     cJSON_AddBoolToObject(j,"recording",app->session.active());cJSON_AddBoolToObject(j,"visual_audit",app->session.visual_audited());
     cJSON_AddBoolToObject(j,"details_display",duo_role()==DuoRole::DetailsDisplay);
     cJSON_AddNumberToObject(j,"underlying_mode",static_cast<int>(app->settings.mode));
+    cJSON_AddBoolToObject(j,"volatile_lighting",app->smart.volatile_lighting);
     cJSON_AddNumberToObject(j,"active_mode",static_cast<int>(app->color.frame.mode));
     cJSON_AddBoolToObject(j,"on",app->color.valid && app->color.frame.lit_mask!=0);
     cJSON_AddNumberToObject(j,"brightness",app->color.frame.brightness/.125);
@@ -273,6 +274,7 @@ static esp_err_t get(httpd_req_t* r) {
         cJSON_AddBoolToObject(smart,"schedule_suppressed",current.smart.suppressed);
         cJSON_AddNumberToObject(smart,"underlying_mode",static_cast<int>(current.settings.mode));
         cJSON_AddNumberToObject(smart,"active_overrides",current.smart.light.active_count(now));
+        cJSON_AddBoolToObject(smart,"volatile_lighting",current.smart.volatile_lighting);
         status_response=json(r,j);
     });
     if(routed) return status_response;
@@ -296,7 +298,7 @@ static esp_err_t post(httpd_req_t* r) {
         const bool route=!std::strcmp(r->uri,"/api/light/v1/control")||!std::strcmp(r->uri,"/api/light/v1/cancel")||!std::strcmp(r->uri,"/api/light/v1/alert");
         const bool valid=route&&parse_light_command(j,action,command);cJSON_Delete(j);
         if(!valid)return {"400 Bad Request","{\"error\":\"Invalid v1 command fields\"}"};
-        if(duo_role()==DuoRole::DetailsDisplay || (app->session.active() && (action==2 || !app->session.visual_audited())) || (action==2 && app->calibration.active()))
+        if(!light_action_allowed(action,duo_role()==DuoRole::DetailsDisplay,app->session.active(),app->session.visual_audited(),app->calibration.active()))
             return {"409 Conflict","{\"error\":\"Output role or active recording/calibration protects this operation\"}"};
         auto result=app->smart.light.submit(command,now,app->color.frame.brightness,action==1,true);
         if(result==CommandResult::Applied && action==2) {
@@ -304,6 +306,7 @@ static esp_err_t post(httpd_req_t* r) {
             next.starting_hue=command.hue;next.saturation=command.saturation;next.mode=static_cast<Mode>(command.mode);
             if(!oml::valid(next) || (command.persist && !save_settings(next)))return {"503 Service Unavailable","{\"error\":\"Lighting settings could not be saved\"}"};
             const auto before=app->settings;app->settings=next;++app->revision;
+            app->smart.volatile_lighting=!command.persist;
             if(palette_changed(before,next))app->color_modes.reset(next.mode,next);
             app->rng.settings_changed(next,app->health.words,now,app->revision,before.sensitivity,false,palette_changed(before,next),app->color_modes);
         }
@@ -333,6 +336,7 @@ static esp_err_t post(httpd_req_t* r) {
                !cJSON_HasObjectItem(j,"channel_order_confirmed") && patch_settings(j,next)) {
                 if (next.rgb_order!=app->settings.rgb_order) next.channel_order_confirmed=false;
                 if (save_settings(next)) {
+                    app->smart.volatile_lighting=false;
                     const auto before=app->settings;
                     const auto applied=apply_settings_preserving_walk(app->walk,before,next,true);
                     if (applied.committed_pending) app->rng.commit(applied.commit,app->health.words,now);
@@ -377,6 +381,7 @@ static esp_err_t post(httpd_req_t* r) {
                 Settings next=app->settings;
                 next.rgb_order=app->calibration.candidate_order(); next.channel_order_confirmed=true;
                 if (save_settings(next)) {
+                    app->smart.volatile_lighting=false;
                     const auto before=app->settings;
                     app->settings=next; app->calibration.saved(); ++app->revision;
                     app->rng.settings_changed(next,app->health.words,now,app->revision,

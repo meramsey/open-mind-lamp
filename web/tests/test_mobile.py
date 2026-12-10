@@ -62,6 +62,9 @@ class MobileTests(unittest.TestCase):
                     browser=engine.launch();context=browser.new_context(viewport={'width':390,'height':844},has_touch=True);page=context.new_page()
                     self.connect(page)
                     expect(page.locator('body')).to_have_attribute('data-interface','simple')
+                    self.state['smart_home']={'layer':'ambient','underlying_mode':1,'active_overrides':0,'volatile_lighting':True}
+                    expect(page.locator('#draft-status')).to_have_text('Temporary on lamp',timeout=10000)
+                    self.assertEqual(self.writes,[])
                     expect(page.locator('#engineering')).to_be_hidden()
                     page.locator('[name=brightness]').fill('0.05')
                     page.locator('#view-advanced').click()

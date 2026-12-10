@@ -10,6 +10,9 @@ bool integration_route(const char* path) {
     return !std::strcmp(path,"/api/light/v1/state") || !std::strcmp(path,"/api/light/v1/control") ||
         !std::strcmp(path,"/api/light/v1/alert") || !std::strcmp(path,"/api/light/v1/cancel");
 }
+bool light_action_allowed(uint8_t action,bool details,bool recording,bool audited,bool calibration) {
+    return action<=2 && !details && !(recording && (action==2 || !audited)) && !(action==2 && calibration);
+}
 bool token_matches(const char* auth,const char* token) {
     if(!auth || !token || std::strlen(auth)!=71 || std::strlen(token)!=64)return false;
     unsigned difference=0;for(unsigned i=0;i<7;++i)difference|=static_cast<unsigned char>(auth[i]^"Bearer "[i]);

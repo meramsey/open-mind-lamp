@@ -15,6 +15,14 @@ int main() {
     static_assert(sizeof(SmartLight)<8192,"Bound smart-light RAM independently of request count");
     assert(integration_route("/api/light/v1/state") && !integration_route("/api/session/clear") && !integration_route("/api/wifi"));
     assert(!integration_route("/api/light/v1/state?token=secret"));
+    for(const auto* route:{"/api/export","/api/settings","/api/calibration/start","/api/walk/restart","/api/duo/config","/api/integrations","/api/integrations/clock"})assert(!integration_route(route));
+    for(uint8_t action:{0,1,2}) {
+        assert(!light_action_allowed(action,true,false,false,false));
+        assert(!light_action_allowed(action,false,true,false,false));
+        assert(light_action_allowed(action,false,true,true,false)==(action!=2));
+        assert(light_action_allowed(action,false,false,false,true)==(action!=2));
+        assert(light_action_allowed(action,false,false,false,false));
+    }
     const char* token="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
     assert(token_matches("Bearer aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",token));
     assert(!token_matches("Bearer bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",token));

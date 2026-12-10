@@ -45,7 +45,7 @@ function updateLocks() {
   $('lamp-fields').disabled=unavailable || !!s?.active || !!c?.active;
   $('apply-settings').disabled=$('lamp-fields').disabled || !visibleEdits().length;
   const count=visibleEdits().length, hidden=dirtyFields.size-count;
-  const draft=count?`${count} unsaved ${count===1?'change':'changes'}${hidden?' · Advanced edits also kept':''}`:hidden?'Advanced edits kept — switch views to apply':'Saved';
+  const draft=count?`${count} unsaved ${count===1?'change':'changes'}${hidden?' · Advanced edits also kept':''}`:hidden?'Advanced edits kept — switch views to apply':current?.smart_home?.volatile_lighting?'Temporary on lamp':'Saved';
   const message=!connected?'Not connected · edits kept':firmwareChanged?'Reload required':s?.active?'Recording · locked':c?.active?'Calibration · locked':applyingSettings?'Applying…':draft;
   if($('draft-status').textContent!==message) $('draft-status').textContent=message;
   $('restart-walk').disabled=unavailable || restartBusy || dirtyFields.size>0 || !current?.walk || !!s?.active || !!c?.active;
@@ -96,7 +96,7 @@ async function api(path, data) {
     if(error.name==='AbortError' || error instanceof TypeError) {
       connected=false; connection('Disconnected — reconnecting'); updateLocks();
       if(path==='export') throw new Error('Download interrupted. The saved trial is still on the lamp; reconnect and download again before clearing it.');
-      throw new Error(mutation?'Connection lost while saving. The change may have reached the lamp; check its saved settings before retrying. Nothing is resubmitted automatically.':'Cannot reach the lamp. Stay on its Wi-Fi or home network; your unsaved edits are kept.');
+      throw new Error(mutation?'Connection lost during the action. It may have reached the lamp; check its current state before retrying. Nothing is resubmitted automatically.':'Cannot reach the lamp. Stay on its Wi-Fi or home network; your unsaved edits are kept.');
     }
     throw error;
   } finally { clearTimeout(timeout); if(mutation) { mutationBusy=false; updateLocks(); } }
@@ -165,7 +165,7 @@ function showState(state) {
   if(!loadedVersion) loadedVersion=state.version;
   if(!loadedIdentity) loadedIdentity=identity;
   connected=true; connection(firmwareChanged?'Firmware changed — reload page':'Connected locally');
-  if(reconnected && !firmwareChanged) notice('Reconnected locally. Your edits are kept; review saved settings before retrying any interrupted save.');
+  if(reconnected && !firmwareChanged) notice('Reconnected locally. Your edits are kept; review the current state before retrying an interrupted action.');
   current = state; colorReceivedAt = performance.now();
   $('login').hidden = true;
   const color = state.color;
@@ -320,7 +320,7 @@ $('reload-settings').addEventListener('click',run(async()=>{
   if(dirtyFields.size && !confirm('Discard unsaved lighting edits and reload the lamp’s saved values?')) return;
   const settings=await api('settings'); dirtyFields.clear(); setForm(settings,false);
   await refresh();
-  notice('Saved settings loaded. Nothing was changed on the lamp.');
+  notice('Current lamp settings loaded. Nothing was changed on the lamp.');
 }));
 $('restart-walk').addEventListener('click', run(async () => {
   if (!current?.walk || current.session.active || current.calibration.active || restartBusy || dirtyFields.size) return;

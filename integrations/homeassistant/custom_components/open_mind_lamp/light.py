@@ -31,7 +31,8 @@ class Lamp(LampEntity,LightEntity):
     def extra_state_attributes(self):
         data=self.coordinator.data
         return {'underlying_mode':MODES[data['underlying_mode']],
-                'output_layer':data['output_layer']['layer'],'schedule_suppressed':data['schedule_suppressed']}
+                'output_layer':data['output_layer']['layer'],'schedule_suppressed':data['schedule_suppressed'],
+                'underlying_persistence':'volatile' if data.get('volatile_lighting',False) else 'saved'}
 
     async def _command(self,on,kwargs):
         values={'on':on}

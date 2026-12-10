@@ -147,6 +147,9 @@ the Home Assistant adapter accepts only the lighting scope.
 rendered command; `underlying_mode` and `control` describe the continuing ambient
 settings. `effective_output` retains commanded/driver/wire RGB, transmission validity,
 frame age and ID. It is commanded output, not a physical optical measurement.
+`volatile_lighting` is set after a RAM-only underlying control command and cleared
+by a successful lighting-settings save or reboot. The dashboard and HA expose this
+distinction. It is a persistence marker, not a bytewise comparison of NVS contents.
 
 `overrides` is the bounded list of active slots, with request ID, priority, pattern,
 remaining seconds and selected state. `output_layer` contains the active layer/request, start/end/transition times in
