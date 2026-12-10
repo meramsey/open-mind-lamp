@@ -23,6 +23,8 @@ as private. Replacing the credential on the lamp revokes the old one; HA's reaut
 flow accepts a new address/token only for the same stable device identity.
 The integration rejects administrative credentials to avoid accidentally storing
 broader privileges than it needs.
+Interactive alert/cancel actions also check the caller's Home Assistant permission
+to control the lamp's Light entity; config-entry targeting does not grant extra access.
 Use the integration's **Reconfigure** option if its LAN address changes; it also
 checks that the new address belongs to the same lamp.
 

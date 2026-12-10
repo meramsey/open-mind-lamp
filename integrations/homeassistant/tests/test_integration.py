@@ -20,7 +20,7 @@ from custom_components.open_mind_lamp.binary_sensor import LampBinary
 from custom_components.open_mind_lamp.config_flow import ConfigFlow
 from custom_components.open_mind_lamp.coordinator import LampCoordinator
 from custom_components.open_mind_lamp import ALERT_SCHEMA,async_setup
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant,Context
 from homeassistant.config_entries import ConfigEntry,ConfigEntryState
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
@@ -165,4 +165,27 @@ async def test_real_home_assistant_action_dispatch_and_cancel(tmp_path):
         assert path=='alert' and data['on'] is True and data['hue']==240 and data['bypass_quiet'] is False
         await hass.services.async_call('open_mind_lamp','cancel_overrides',{'config_entry_id':'test'},blocking=True)
         assert c.client.command.call_args.args==('cancel',{})
+    await hass.async_stop()
+
+
+@pytest.mark.asyncio
+async def test_alert_action_honors_home_assistant_entity_permissions(tmp_path):
+    from unittest.mock import patch
+    from homeassistant.exceptions import Unauthorized
+    from custom_components.open_mind_lamp import entity_registry
+    hass=HomeAssistant(str(tmp_path));c=coordinator()
+    entry=SimpleNamespace(domain='open_mind_lamp',runtime_data=c,state=ConfigEntryState.LOADED,entry_id='entry',unique_id=STATE['device_id'])
+    entity=SimpleNamespace(entity_id='light.lamp',domain='light',unique_id=STATE['device_id']+'_light')
+    user=SimpleNamespace(permissions=SimpleNamespace(check_entity=Mock(return_value=False)))
+    await async_setup(hass,{})
+    with patch.object(hass,'config_entries',SimpleNamespace(async_get_entry=lambda _:entry)), \
+         patch.object(hass,'auth',SimpleNamespace(async_get_user=AsyncMock(return_value=user)),create=True), \
+         patch.object(entity_registry,'async_get',return_value=object()), \
+         patch.object(entity_registry,'async_entries_for_config_entry',return_value=[entity]):
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call('open_mind_lamp','alert',{'config_entry_id':'entry'},blocking=True,context=Context(user_id='read-only'))
+        c.client.command.assert_not_called()
+        user.permissions.check_entity.return_value=True
+        await hass.services.async_call('open_mind_lamp','alert',{'config_entry_id':'entry'},blocking=True,context=Context(user_id='allowed'))
+        c.client.command.assert_awaited_once()
     await hass.async_stop()

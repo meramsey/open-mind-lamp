@@ -3,7 +3,9 @@ import voluptuous as vol
 import asyncio
 from homeassistant.const import Platform
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError,Unauthorized
+from homeassistant.auth.permissions.const import POLICY_CONTROL
+from homeassistant.helpers import entity_registry
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers import config_validation as cv
 from .api import LampClient,LampError
@@ -26,6 +28,14 @@ async def async_setup(hass,config):
     async def action(call):
         entry=hass.config_entries.async_get_entry(call.data['config_entry_id'])
         if entry is None or entry.domain!=DOMAIN or entry.state is not ConfigEntryState.LOADED or not getattr(entry,'runtime_data',None):raise HomeAssistantError('Select a loaded Open Mind Lamp integration entry')
+        # Config-entry targeting must not bypass HA's entity-level control permissions.
+        if call.context.user_id:
+            user=await hass.auth.async_get_user(call.context.user_id)
+            registry=entity_registry.async_get(hass)
+            lights=[entity.entity_id for entity in entity_registry.async_entries_for_config_entry(registry,entry.entry_id)
+                    if entity.domain=='light' and entity.unique_id==f'{entry.unique_id}_light']
+            if user is None or not lights or not all(user.permissions.check_entity(entity_id,POLICY_CONTROL) for entity_id in lights):
+                raise Unauthorized()
         coordinator=entry.runtime_data
         values={key:value for key,value in call.data.items() if key!='config_entry_id'}
         if call.service=='alert':values['on']=True
