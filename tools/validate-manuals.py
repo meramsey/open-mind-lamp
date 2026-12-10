@@ -11,7 +11,8 @@ from PIL import Image, ImageDraw
 
 def validate(path,render_dir):
     document=fitz.open(path);assert len(document)>=8, 'Manual unexpectedly short'
-    assert 'v0.3.0' in document.metadata['title']
+    version=(Path(__file__).resolve().parents[1]/'VERSION').read_text().strip()
+    assert 'v'+version in document.metadata['title']
     assert document.metadata['author']=='Open Mind Lamp contributors'
     assert len(document.get_toc())>=10, 'Missing clickable outline'
     pages=[];links=0;minimum=100;previews=[]
@@ -41,7 +42,8 @@ def validate(path,render_dir):
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('directory',type=Path);parser.add_argument('--renders',type=Path,required=True)
     args=parser.parse_args();args.renders.mkdir(parents=True,exist_ok=True)
-    files=sorted(args.directory.glob('Open_Mind_Lamp_*_v0.3.0.pdf'));assert len(files)==2
+    version=(Path(__file__).resolve().parents[1]/'VERSION').read_text().strip()
+    files=sorted(args.directory.glob('Open_Mind_Lamp_*_v'+version+'.pdf'));assert len(files)==2
     results=[validate(file,args.renders) for file in files]
     (args.directory/'pdf-validation.json').write_text(json.dumps(results,indent=2)+'\n')
     print([(r['file'],len(r['pages']),r['links'],r['minimum_text_pt']) for r in results])

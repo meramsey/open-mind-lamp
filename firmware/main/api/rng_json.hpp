@@ -21,6 +21,7 @@ struct TraceSnapshot {
     uint32_t latest_word=0, revision=0;
     bool ready=false, provenance_valid=false, calibration_active=false, experiment_active=false;
     int64_t now_us=0;
+    bool output_schema=false;
     ~TraceSnapshot() { cJSON_Delete(session_status); }
 };
 cJSON* trace_json(const TraceSnapshot&,uint64_t after);

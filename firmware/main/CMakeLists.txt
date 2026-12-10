@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS "main.cpp" "lighting/core.cpp" "lighting/matrix.cpp" "lighting/color.cpp" "lighting/calibration.cpp"
           "storage/settings.cpp" "experiments/session.cpp" "experiments/provenance.cpp"
+          "lighting/smart_light.cpp" "api/smart_home.cpp"
           "networking/network.cpp" "duo/service.cpp" "api/server.cpp" "api/color_json.cpp" "api/rng_json.cpp"
     INCLUDE_DIRS "."
     PRIV_REQUIRES esp_wifi esp_event esp_netif esp_http_server nvs_flash

@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.3.1 — unreleased dashboard improvements
+
+- `0.3.1-dev.2` adds a five-step Connect to Home Assistant panel, dedicated-key
+  clipboard/manual-copy guidance, LAN reachability help and a verified API-v1 ZIP.
+  This UI build is not deployed under the separate 8268d77/dev.1 authorization.
+- Authorized Solo application-only upgrade to 8268d77/dev.1 passed full-flash
+  preservation/readback and bounded live checks; no record was created or deleted.
+
+- Development candidate `0.3.1-dev.1`: optional scoped REST smart-light API and
+  Home Assistant custom integration, disabled by default; no cloud or broker.
+- Independent bounded RAM alerts/manual overrides, safe retry deadlines, finite
+  output transitions, revocable credentials and explicit persistence permissions.
+- Local quiet-hours prerequisite with weekday/overnight/DST rules and fail-dark
+  behavior until a trusted local clock is supplied after reboot.
+- Output-layer diagnostic replay and bounded visual-interval audit for exploratory
+  recordings; locked studies require automation/schedules disabled. RNG acquisition
+  and ambient palette/walk continue through output overrides.
+
+- Keep Apply visible while scrolling Lighting, with draft counts and protection
+  against restarting with unapplied settings.
+- Compact the color/status card; keep phone landscape and tablets in a readable
+  single column and highlight the current navigation section.
+- Show Simple brightness relative to the unchanged safe limit and fade smoothness
+  in seconds; retain exact firmware parameters and units in Advanced.
+- Enlarge the light-switch label and restore slider drafts after touch cancellation.
+- Keep mobile navigation hidden until a pointer gesture finishes, preventing the
+  bar from covering Stop/Apply as a form loses focus.
+- Update browser coverage, synthetic screenshots and the development Owner's Manual.
+
+
 ## 0.3.0 — official release
 
 - Publish the ESP32-S3 firmware, tagged sources, checksums and unchanged editable

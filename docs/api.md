@@ -204,3 +204,11 @@ that session's fixed-N integrity as failed even if later readings resume.
 Download after stop; streaming a changing file is intentionally unsupported.
 Committed records use close-then-rename finalization. `.part` files remain
 available for diagnosis and export without the committed marker.
+## Smart-light API v1 (development)
+
+The scoped, optional local automation API is documented separately in
+[smart-light-api.md](smart-light-api.md). Its credential cannot access this document's
+administrative, recording or Wi-Fi operations. Existing routes remain compatible.
+The new diagnostic output-layer trace contract and exploratory visual-audit extension
+are explicit; old parsers must reject unfamiliar contracts rather than assume that
+ambient RGB was the physical command during an alert or quiet-hours blackout.

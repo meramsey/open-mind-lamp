@@ -1,0 +1,47 @@
+alert:
+  name: Temporary notification
+  description: Display a RAM-only alert, then return to the current ambient output. No walk restart or settings save. Lower-priority active alerts resume only within their original lifetime.
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: open_mind_lamp
+    hue:
+      selector:
+        number: {min: 0, max: 359, mode: box}
+    saturation:
+      selector:
+        number: {min: 0, max: 1, step: 0.01, mode: slider}
+    brightness:
+      selector:
+        number: {min: 0, max: 1, step: 0.01, mode: slider}
+    pattern:
+      selector:
+        select:
+          options: [solid, pulse, flash]
+    duration_s:
+      selector:
+        number: {min: 0.1, max: 86400, unit_of_measurement: s, mode: box}
+    transition_s:
+      selector:
+        number: {min: 0, max: 30, unit_of_measurement: s, mode: box}
+    priority:
+      selector:
+        number: {min: 0, max: 2, mode: box}
+    bypass_quiet:
+      selector:
+        boolean:
+cancel_overrides:
+  name: Cancel temporary output
+  description: Cancel all temporary output, or only the optional target request ID. Quiet hours still apply.
+  fields:
+    config_entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: open_mind_lamp
+    target_id:
+      description: Optional 32-character request ID from the local lamp state. Omit to cancel all.
+      selector:
+        text:

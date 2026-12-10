@@ -39,7 +39,7 @@ def main():
     if archive.exists():
         raise FileExistsError(f'Refusing to overwrite {archive}')
     files = {}
-    roots = {'.github', 'firmware', 'web', 'analysis', 'tools', 'hardware', 'docs', 'examples'}
+    roots = {'.github', 'firmware', 'web', 'analysis', 'tools', 'hardware', 'docs', 'examples', 'integrations'}
     top = {'.gitignore', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'README.md', 'VERSION', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md'}
     tracked = subprocess.check_output(['git', '-C', str(ROOT), 'ls-files', '-z']).decode().split('\0')
     for name in filter(None, tracked):

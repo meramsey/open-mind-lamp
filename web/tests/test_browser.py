@@ -71,7 +71,7 @@ class BrowserTests(unittest.TestCase):
                 page.locator('#palette-controls summary').click()
                 page.locator('[name=palette_target]').select_option('6')
                 page.locator('[name=palette_stage_net]').fill('50')
-                page.locator('#controls button').click()
+                page.locator('#apply-settings').click()
                 expect(page.locator('#notice')).not_to_have_class('error')
                 self.assertEqual(writes[-1][0],'settings')
                 self.assertEqual(writes[-1][1]['palette_target'],6)
@@ -138,16 +138,23 @@ class BrowserTests(unittest.TestCase):
                         page.locator('#theme').click()
                         expect(page.locator('body')).to_have_class('light')
                         page.locator('[name=sensitivity]').fill('0.4')
-                        page.locator('#controls button').click()
+                        page.locator('#apply-settings').click()
                         expect(page.locator('#notice')).to_contain_text('walk was preserved')
                         self.assertEqual(settings['sensitivity'], .4)
                         self.assertIs(settings['enabled'], True)
                         page.locator('[name=protocol]').fill('Predeclared protocol 1')
                         page.locator('#trial button').click()
-                        expect(page.locator('#controls button')).to_be_disabled()
+                        expect(page.locator('#apply-settings')).to_be_disabled()
                         expect(page.locator('#session')).to_contain_text('running')
                         page.locator('#stop').click()
-                        expect(page.locator('#export')).to_be_enabled()
+                        try:
+                            expect(page.locator('#export')).to_be_enabled()
+                        except AssertionError as error:
+                            details=page.evaluate("""()=>({notice:document.getElementById('notice').textContent,
+                                bodyClass:document.body.className,focus:document.activeElement.id,
+                                stopBox:document.getElementById('stop').getBoundingClientRect().toJSON(),
+                                navBox:document.querySelector('.mobile-nav').getBoundingClientRect().toJSON()})""")
+                            raise AssertionError(f'{error}\nRequests: {[path for path,data in writes]}; session: {session}; UI: {details}') from None
                         with page.expect_download() as download:
                             page.locator('#export').click()
                         self.assertIn('test-session', download.value.suggested_filename)
@@ -212,7 +219,7 @@ class BrowserTests(unittest.TestCase):
             page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
             expect(page.locator('#login')).to_be_hidden()
             original_count=state['walk']['reset_count']; original_target=state['target_hue']
-            page.locator('[name=brightness]').fill('0.05'); page.locator('#controls button').click()
+            page.locator('[name=brightness]').fill('0.05'); page.locator('#apply-settings').click()
             expect(page.locator('#notice')).to_contain_text('walk was preserved')
             self.assertEqual(state['walk']['reset_count'],original_count)
             self.assertEqual(state['target_hue'],original_target)
@@ -284,7 +291,7 @@ class BrowserTests(unittest.TestCase):
             page.route('**/api/**',route_api); page.goto(self.url)
             page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
             expect(page.locator('#notice')).to_contain_text('Connected locally')
-            page.locator('[name=mode]').select_option('9'); page.locator('#controls button').click()
+            page.locator('[name=mode]').select_option('9'); page.locator('#apply-settings').click()
             expect(page.locator('#notice')).to_contain_text('walk was preserved')
             self.assertEqual(page.locator('[name=mode]').input_value(),'9')
             page.locator('[name=condition]').select_option('baseline')
@@ -328,7 +335,7 @@ class BrowserTests(unittest.TestCase):
                 page.route('**/api/**',route_api); page.goto(self.url)
                 page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
                 expect(page.locator('#notice')).to_contain_text('Connected locally')
-                page.locator('[name=mode]').select_option('9'); page.locator('#controls button').click()
+                page.locator('[name=mode]').select_option('9'); page.locator('#apply-settings').click()
                 expect(page.locator('#notice')).to_contain_text('walk was preserved')
                 page.locator('#study-request-file').set_input_files(str(path))
                 expect(page.locator('#study-request-state')).to_contain_text('fixed-color outcome M=2')
@@ -394,7 +401,7 @@ class BrowserTests(unittest.TestCase):
                         state['color'] = copy.deepcopy(frame)
                         # Read-only refresh; background interval stays at 1500 ms.
                         page.locator('#reload-settings').click()
-                        expect(page.locator('#notice')).to_contain_text('Saved settings loaded')
+                        expect(page.locator('#notice')).to_contain_text('Current lamp settings loaded')
                         if frame['valid']:
                             expected = 'rgb(' + ', '.join(str(c) for c in frame['commanded_rgb']) + ')'
                             expect(page.locator('#orb')).to_have_css('background-color', expected)
@@ -443,7 +450,7 @@ class BrowserTests(unittest.TestCase):
                     page.locator('#token').fill(TOKEN); page.locator('#auth button').click()
                     expect(page.locator('#login')).to_be_hidden()
                     page.locator('#calibration-start').click()
-                    expect(page.locator('#controls button')).to_be_disabled()
+                    expect(page.locator('#apply-settings')).to_be_disabled()
                     expect(page.locator('#trial button')).to_be_disabled()
                     for seen in ['green', 'red', 'blue']:
                         page.locator('#calibration-seen').select_option(seen)
@@ -490,7 +497,7 @@ class BrowserTests(unittest.TestCase):
             before = status_count; page.wait_for_timeout(1700)
             self.assertEqual(status_count, before)  # single in-flight status request
             page.locator('[name=brightness]').fill('0.05')
-            page.locator('#controls button').click()
+            page.locator('#apply-settings').click()
             expect(page.locator('#orb')).to_have_css('background-color', 'rgb(0, 5, 0)')
             held.clear(); page.wait_for_timeout(1800)
             self.assertTrue(held)

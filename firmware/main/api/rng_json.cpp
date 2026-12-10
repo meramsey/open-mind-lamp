@@ -1,4 +1,5 @@
 #include "rng_json.hpp"
+#include "smart_home.hpp"
 #include "color_json.hpp"
 #include "palette_json.hpp"
 #include "storage/settings.hpp"
@@ -68,7 +69,7 @@ cJSON* rng_json(const RngDiagnostics& d,const Walk& w,const Settings& s,const He
 cJSON* trace_metadata_json(const TraceSnapshot& s) {
     auto* j=cJSON_CreateObject();
     cJSON_AddStringToObject(j,"type","rng_pipeline_trace"); cJSON_AddNumberToObject(j,"schema",2);
-    cJSON_AddStringToObject(j,"trace_contract","raw-attempts-commits-and-transmitted-frames-v1");
+    cJSON_AddStringToObject(j,"trace_contract",s.output_schema?"raw-attempts-commits-and-output-layers-v2":"raw-attempts-commits-and-transmitted-frames-v1");
     cJSON_AddStringToObject(j,"source",hardware_source_name); cJSON_AddBoolToObject(j,"experimental_record",false);
     cJSON_AddNumberToObject(j,"boot_id",s.rng.boot_id); cJSON_AddNumberToObject(j,"revision",s.revision);
     cJSON_AddBoolToObject(j,"provenance_complete",s.provenance_valid);
@@ -227,6 +228,14 @@ cJSON* trace_event_json(const TraceEvent& e) {
         cJSON_AddNumberToObject(frame,"calibration_run",e.frame.calibration_run);
         cJSON_AddNumberToObject(frame,"calibration_step",e.frame.calibration_step);
         cJSON_AddItemToObject(item,"frame",frame);
+        if(e.output_tracked) {
+            cJSON_AddItemToObject(item,"output_audit",output_audit_json(e.output_audit));
+            RenderedColor actual;actual.transmitted(e.effective_frame,e.at_us,true);
+            actual.valid=e.transmission_success;actual.frame_id=e.frame_id;
+            auto* effective=color_json(actual,e.at_us);
+            cJSON_ReplaceItemInObjectCaseSensitive(effective,"meaning",cJSON_CreateString("post-composition command; success is transmission_success, not optical evidence"));
+            cJSON_AddItemToObject(item,"effective_frame",effective);
+        }
         cJSON* palette=cJSON_CreateObject();
         cJSON_AddNumberToObject(palette,"index",e.palette_index);
         cJSON_AddNumberToObject(palette,"level",e.palette_level);

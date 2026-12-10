@@ -4,6 +4,7 @@
 #include <cstring>
 #include <map>
 #include <string>
+#include <cstdint>
 
 // Host doubles exercise production persistence code; this is not a flash/eFuse
 // or RF simulator. A close/reopen discards uncommitted writes like NVS handles.
@@ -43,3 +44,5 @@ int led_strip_refresh(led_strip_handle_t s) {
     for(unsigned i=0;i<64;++i) transmitted_bytes[i]=s->pending[i];
     return ESP_OK;
 }
+// Test-only credential generation; real firmware links ESP-IDF hardware RNG.
+__attribute__((weak)) uint32_t esp_random() {static uint32_t word=0x12345678;return word++;}

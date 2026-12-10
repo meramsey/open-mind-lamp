@@ -106,7 +106,7 @@ def verify(snapshots, allow_test=False):
     for snapshot in snapshots:
         require(snapshot['type'] == 'rng_pipeline_trace' and snapshot['schema'] == 2 and
                 snapshot['experimental_record'] is False and
-                snapshot['trace_contract']==TRACE_CONTRACT,
+                snapshot['trace_contract'] in (TRACE_CONTRACT,'raw-attempts-commits-and-output-layers-v2'),
                 'Not a supported schema-2 complete display/transmission diagnostic trace')
         require(snapshot['source'] == source and snapshot['boot_id'] == first['boot_id'], 'Source changed or device rebooted')
         require(snapshot['revision'] == first['revision'] and snapshot['settings'] == first['settings'],
@@ -141,6 +141,8 @@ def verify(snapshots, allow_test=False):
                 snapshot=dict(snapshot)
                 snapshot['events']=events_to_replay
         for e in snapshot['events']:
+            if snapshot['trace_contract']!=TRACE_CONTRACT and e.get('kind')=='frame':
+                require(e.get('output_audit',{}).get('layer')=='ambient','Live Walk causality check requires no visual overrides; use full display replay for output layers')
             require(seq is None or e['seq'] == seq + 1, 'Trace event gap/duplicate: poll faster or shorten busy intervals; incomplete proof rejected')
             require(e['at_us'] >= previous_time and e['at_us'] <= snapshot['captured_at_us'], 'Nonmonotonic event time')
             previous_time = e['at_us']; seq = e['seq']

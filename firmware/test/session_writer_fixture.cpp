@@ -6,6 +6,7 @@
 #include "esp_random.h"
 #include "esp_app_desc.h"
 #include <cassert>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -100,6 +101,8 @@ int main(int argc,char** argv) {
     std::snprintf(provenance.firmware_elf_sha256,sizeof(provenance.firmware_elf_sha256),"%064d",2);
     provenance.firmware_elf_hash_chars=64;
     oml::HealthState initial_health;
+    assert(!session.start(request,settings,oml::hardware_source_name,settings.starting_hue,
+                         initial_health,provenance,false,0x1234abcd,1,true)); // locked plan cannot opt into overlays
     if (!session.start(request,settings,oml::hardware_source_name,settings.starting_hue,
                        initial_health,provenance,false,0x1234abcd,1)) {
         cJSON* failed=session.status(); char* status=cJSON_PrintUnformatted(failed);
@@ -325,6 +328,32 @@ int main(int argc,char** argv) {
         target<<source.rdbuf()<<palette_session.export_finalization_marker();
         target.close(); assert(target.good());
         palette_session.clear();
+    }
+    for(unsigned mode:{1u,9u}) for(const auto layer:{oml::OutputLayer::Quiet,oml::OutputLayer::Alert}) {
+        oml::Session visual;visual.init();oml::Health health;now_us=1000;
+        auto visual_settings=settings;visual_settings.mode=static_cast<oml::Mode>(mode);
+        cJSON* plan=cJSON_Parse("{\"samples\":32,\"condition\":\"baseline\",\"direction\":\"high\",\"protocol\":\"synthetic visual audit\",\"client_utc\":\"2026-12-09T00:00:00Z\"}");
+        if(mode==9)cJSON_AddItemToObject(plan,"color_outcome",cJSON_Parse("{\"schema\":\"fixed-eight-way-color-v1\",\"blocks\":2,\"words_per_block\":16,\"target_index\":2,\"palette_version\":\"open-mind-lamp-palette-v1\",\"mapping\":\"word-low-3-bits-v1\",\"sidedness\":\"greater\"}"));
+        assert(visual.start(plan,visual_settings,oml::hardware_source_name,settings.starting_hue,health.state(),provenance,false,42,1,true));cJSON_Delete(plan);
+        oml::OutputAudit audit;audit.layer=layer;
+        if(layer==oml::OutputLayer::Alert) {std::snprintf(audit.id,sizeof(audit.id),"%032x",1);audit.start_us=1000;audit.end_us=2000000;audit.hue=240;audit.saturation=1;audit.brightness=.04;}
+        visual.visual_output(audit,now_us,true);
+        for(unsigned i=0;i<32;++i){now_us+=50000;assert(health.observe(0xaaaaaaaa));visual.sample(0xaaaaaaaa,now_us,0,true,0);}
+        assert(visual.committed());oml::Session recovered;recovered.init();assert(recovered.committed());
+        std::ifstream source(visual.export_path());std::ofstream target(std::string(argv[1])+".visual-"+oml::layer_name(layer)+(mode==9?"-color":""));
+        target<<source.rdbuf()<<visual.export_finalization_marker();target.close();assert(target.good());visual.clear();
+    }
+    for(bool oom:{false,true}) {
+        oml::Session visual;visual.init();oml::Health health;now_us=1000;
+        auto* plan=cJSON_Parse("{\"samples\":32,\"condition\":\"baseline\",\"direction\":\"high\",\"protocol\":\"synthetic audit failure\",\"client_utc\":\"2026-12-09T00:00:00Z\"}");
+        assert(visual.start(plan,settings,oml::hardware_source_name,settings.starting_hue,health.state(),provenance,false,42,1,true));cJSON_Delete(plan);
+        oml::OutputAudit audit;visual.visual_output(audit,now_us,true);
+        if(oom) {
+            cJSON_Hooks hooks;hooks.malloc_fn=[](size_t)->void*{return nullptr;};hooks.free_fn=std::free;cJSON_InitHooks(&hooks);
+            audit.layer=oml::OutputLayer::Quiet;visual.visual_output(audit,++now_us,true);cJSON_InitHooks(nullptr);
+        } else for(unsigned i=0;i<64;++i) {audit.layer=i%2?oml::OutputLayer::Ambient:oml::OutputLayer::Quiet;visual.visual_output(audit,++now_us,true);}
+        assert(!visual.active() && !visual.committed());auto* status=visual.status();
+        assert(cJSON_IsTrue(cJSON_GetObjectItem(status,"io_failed")));cJSON_Delete(status);visual.clear();
     }
     return 0;
 }

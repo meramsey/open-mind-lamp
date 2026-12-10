@@ -6,6 +6,7 @@
 #include "experiments/session.hpp"
 #include "experiments/provenance.hpp"
 #include "api/app_lock.hpp"
+#include "api/smart_home.hpp"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include <cstdio>
@@ -16,6 +17,7 @@ struct App {
     ColorModes color_modes;
     RenderedColor color;
     Calibration calibration;
+    SmartHome smart;
     Health health;
     RngDiagnostics rng;
     Session session;

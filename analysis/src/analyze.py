@@ -288,6 +288,10 @@ def audit(path, recover_truncated=False):
     v2_keys = {'health_initial_state', 'provenance', 'study', 'walk_initial_state',
                'walk_reset','display_replay','display_algorithm','planned_attempts','color_outcome','color_mode_initial_state'}
     expected_header = base_keys | (v2_keys if schema == 2 else set())
+    visual_policy=header.get('visual_policy')
+    if visual_policy is not None:
+        if schema!=2 or visual_policy!='output-layer-intervals-v1':raise ValueError('Unknown visual output audit policy')
+        expected_header.add('visual_policy')
     missing = sorted(expected_header - header.keys())
     if missing:
         raise ValueError(f'Incomplete schema-{schema} header: ' + ', '.join(missing))
@@ -434,6 +438,7 @@ def audit(path, recover_truncated=False):
             raise ValueError('Schema-2 trial initialization/reset provenance is invalid')
 
     samples, events, color_choices, footer, finalization = [], [], [], None, None
+    visual_outputs=[]
     previous_time = last_sample_time = -1
     event_missed_cumulative=sample_missed_after_event=0
     next_attempt=0; next_event_sequence=0
@@ -450,6 +455,12 @@ def audit(path, recover_truncated=False):
             continue
         if footer is not None:
             raise ValueError('Records found after footer')
+        if kind=='visual_output':
+            from output_layers import validate_audit,AUDIT_KEYS
+            if visual_policy is None or set(record)!=AUDIT_KEYS|{'type','seq','t_us','transmitted'}:raise ValueError('Unexpected visual audit record')
+            validate_audit({k:record[k] for k in AUDIT_KEYS})
+            if not integer(record['seq']) or record['seq']!=len(visual_outputs) or len(visual_outputs)>=64 or type(record['transmitted']) is not bool or not integer(record['t_us']) or record['t_us']<previous_time:raise ValueError('Invalid visual audit sequence/timing')
+            previous_time=record['t_us'];visual_outputs.append(record);continue
         if kind == 'footer':
             expected_footer = {'type', 'count', 'ones', 'reason'} if schema == 1 else {
                 'type', 'count', 'ones', 'reason', 'end_us', 'attempts', 'rejected_reads', 'missed_slots',
@@ -536,7 +547,8 @@ def audit(path, recover_truncated=False):
                    footer['ones'] > footer['count'] * 32 or footer['count'] != len(samples) or footer['ones'] != ones):
         raise ValueError('Footer does not match raw sample accounting')
     if schema==2 and footer and (not integer(footer['end_us']) or footer['end_us']<header['start_us'] or
-            (samples and footer['end_us']-header['start_us']<samples[-1]['t_us'])):
+            (samples and footer['end_us']-header['start_us']<samples[-1]['t_us']) or
+            (visual_outputs and footer['end_us']-header['start_us']<visual_outputs[-1]['t_us'])):
         raise ValueError('Schema-2 footer absolute monotonic end time precedes the recorded session')
     if schema==2 and footer and (not integer(footer['attempts']) or footer['attempts']!=next_attempt):
         raise ValueError('Footer attempt count does not reconcile to samples and rejected reads')
@@ -703,6 +715,15 @@ def audit(path, recover_truncated=False):
         scored['acquisition_fault']=fault
         scored['finalization_complete']=finalization_ok
         report['palette_score']=scored
+    if visual_policy is not None:
+        if not visual_outputs and finalization_ok:raise ValueError('Missing initial visual audit record')
+        if header['study']['status'] not in ('exploratory_unplanned','synthetic_test'):raise ValueError('Locked studies do not permit output-layer interventions')
+        report['visual_policy']=visual_policy;report['visual_outputs']=visual_outputs
+        report['visual_intervention']=any(r['layer']!='ambient' for r in visual_outputs)
+        report['visual_interval_transmissions_succeeded']=bool(visual_outputs) and all(r['transmitted'] for r in visual_outputs)
+        report['exploratory_comparison_eligible']=False
+        report['exploratory_comparison_reason']='Visual-output audit: descriptive only; interventions are not a locked study protocol'
+        report['fixed_n_eligible']=False
     return report,samples
 
 

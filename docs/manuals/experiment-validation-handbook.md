@@ -1,10 +1,10 @@
-# Open Mind Lamp Experiment and Validation Handbook v0.3.0
+# Open Mind Lamp Experiment and Validation Handbook v0.3.1-dev.2
 
 **Reproducible qualification, SDK-output characterization, algorithm verification and pilot study procedures.**
 
 ![The acquisition, health, algorithm, LED-command and independent-audit layers.](assets/data-pipeline.svg)
 
-Open Mind Lamp contributors · Official software edition 0.3.0<br>
+Open Mind Lamp contributors · Development software edition 0.3.1-dev.2<br>
 Read with the [Owner's Manual](owners-manual.md). All example protocols below are prospective procedures or explicitly synthetic software rehearsals—not invented experimental results.
 
 <!-- TOC -->
@@ -26,6 +26,13 @@ Read with the [Owner's Manual](owners-manual.md). All example protocols below ar
 <!-- /TOC -->
 
 ## 1. Separate four different questions
+
+In this development candidate, smart-home alerts and quiet hours operate after the
+ambient renderer. Locked studies require both disabled. Exploratory recordings made
+with either enabled include bounded `visual_output` intervals and remain descriptive;
+do not treat them as unchanged locked-study trials. The full diagnostic trace adds
+underlying/effective frames for independent output-layer replay. See
+[smart-light audit semantics](../smart-light-api.md#recording-and-independent-replay).
 
 | Question | Evidence needed | What does not answer it |
 |---|---|---|

@@ -740,6 +740,8 @@ def verify_export(plan,plan_hash,commitment,slot,assignment,report):
         raise ValueError(f'faulted, unhealthy, or unfinalized export cannot be confirmatory: {slot}')
     if synthetic and plan['status']!='pilot':
         raise ValueError('synthetic fixtures cannot be used for confirmatory data collection')
+    if report.get('visual_policy') is not None:
+        raise ValueError('Visual output interventions are not supported by locked study plans')
     if (not report['provenance_complete'] and not synthetic) or not isinstance(provenance,dict):
         raise ValueError(f'incomplete/dirty provenance cannot be confirmatory: {slot}')
     apparatus=plan['apparatus']

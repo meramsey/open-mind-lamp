@@ -3,6 +3,7 @@
 #include "storage/settings.hpp"
 #include "experiments/provenance.hpp"
 #include "experiments/completion.hpp"
+#include "lighting/smart_light.hpp"
 namespace oml {
 #ifndef OML_SESSION_BASE
 #define OML_SESSION_BASE "/sessions"
@@ -32,6 +33,9 @@ class Session {
     int64_t start_ = 0;
     char id_[33] = {};
     char reason_[32] = "none";
+    bool visual_audit_=false,visual_seen_=false;
+    uint32_t visual_count_=0;
+    OutputAudit last_visual_;
     bool sync();
     bool write_line(const char* text);
     bool event(const char* kind, int64_t now, uint64_t missed, int64_t attempt_index=-1);
@@ -43,7 +47,9 @@ public:
     void init();
     bool start(const cJSON* request, const Settings&, const char* source, double starting_hue,
                const HealthState&, const SessionProvenance&, bool provenance_valid, uint32_t boot_id,
-               uint64_t next_walk_reset_count=0);
+                uint64_t next_walk_reset_count=0,bool visual_audit=false);
+    bool visual_audited() const {return visual_audit_;}
+    void visual_output(const OutputAudit&,int64_t now,bool transmitted);
     void rejected_read(int64_t now, uint64_t missed_slots);
     void source_unready(int64_t now);
     int sample(uint32_t word, int64_t now, uint64_t late_us, bool healthy, uint64_t missed_slots=0);

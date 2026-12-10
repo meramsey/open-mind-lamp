@@ -35,6 +35,7 @@ static uint64_t local_session_id(const char* id) {
     ESP_ERROR_CHECK(gpio_config(&button));
     HardwareSource rng(entropy_ready_checked);
     app.rng.boot_id=esp_random(); // identity only, not a measurement sample
+    app.smart.light.boot=app.rng.boot_id;
     app.provenance_valid=initialize_provenance(app.provenance) &&
         app.provenance.firmware_elf_hash_chars==64 && !app.provenance.source_dirty &&
         std::strcmp(app.provenance.source_commit,"unknown")!=0 &&
@@ -134,12 +135,20 @@ static uint64_t local_session_id(const char* id) {
                     frame=color_mode_frame(display,app.color_modes,render_step.after,elapsed_ms,now/1e6,
                                             app.last_word,app.session.active());
                 }
+                app.smart.update_clock();
+                app.smart.underlying=frame;
+                const bool test_output=app.calibration.active(); // privileged guided test, not a mode-number bypass
+                app.smart.output=app.smart.light.select(now,app.smart.suppressed,safe && app.led_ok,test_output,details_display);
+                frame=override_frame(frame,display,app.smart.output,now);
                 app.led_ok=matrix.show(frame);
                 app.color.transmitted(frame,esp_timer_get_time(),app.led_ok,&render_step);
-                app.rng.rendered(app.settings,render_settings,app.color_modes,render_step,frame,
-                    wire_bytes(frame.commanded_rgb,frame.rgb_order),app.led_ok,app.color.frame_id,
+                app.rng.rendered(app.settings,render_settings,app.color_modes,render_step,app.smart.underlying,
+                    wire_bytes(app.smart.underlying.commanded_rgb,app.smart.underlying.rgb_order),app.led_ok,app.color.frame_id,
                     app.last_word,app.health.words,app.walk.window_id(),esp_timer_get_time(),app.revision,safe,
                     app.session.active(),now/1e6);
+                auto& trace=app.rng.events[(app.rng.sequence-1)%RngDiagnostics::capacity];
+                trace.output_tracked=true;trace.effective_frame=frame;trace.output_audit=app.smart.output;
+                app.session.visual_output(app.smart.output,esp_timer_get_time(),app.led_ok);
                 if (app.led_ok) app.calibration.presented(frame.calibration_run,frame.calibration_step);
                 else app.calibration.interrupt();
                 if (!app.led_ok) { app.session.stop("led_failure"); ESP_LOGE("led","RMT refresh failed"); }
@@ -168,6 +177,6 @@ extern "C" void app_main() {
              chip.revision,static_cast<unsigned long>(size),esp_reset_reason());
     storage_init(); app.settings=load_settings();
     app.mutex=xSemaphoreCreateMutex(); ESP_ERROR_CHECK(app.mutex?ESP_OK:ESP_ERR_NO_MEM);
-    app.session.init(); network_init();
+    app.session.init(); app.smart.init(); network_init();
     run_lamp();
 }

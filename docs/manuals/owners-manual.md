@@ -1,13 +1,17 @@
-# Open Mind Lamp Owner's Manual v0.3.0
+# Open Mind Lamp Owner's Manual v0.3.1-dev.2
+
+> Development dashboard supplement for the planned v0.3.1 update. Screenshots in
+> this checkout reflect the proposed interface, not the immutable v0.3.0 assets.
+> Firmware algorithms, calibration and recording formats are unchanged.
 
 **A local, open-source light for exploration, observation and carefully planned experiments.**
 
 ![Original project rendering of the Solo and Duo fit-prototype enclosures.](../../hardware/enclosures/previews/hero.png)
 
-Open Mind Lamp contributors · Official software edition 0.3.0<br>
+Open Mind Lamp contributors · Development software edition 0.3.1-dev.2<br>
 Enclosure design: 1.0-fit-prototype · Software license: MIT
 
-This manual explains the released dashboard and firmware. Illustrations are original project artwork; dashboard examples use synthetic demonstration data. A software release does not automatically update a lamp already in use.
+This development manual explains the candidate dashboard and firmware. Illustrations are original project artwork; dashboard examples use synthetic demonstration data. Building or publishing software does not automatically update a lamp already in use.
 
 <!-- TOC -->
 ## Contents
@@ -119,11 +123,61 @@ The controls are designed for touch and keyboard use. The navigation moves out o
 
 **Simple** exposes five ordinary lighting modes and visual settings. Apply sends only fields you edited in the current view. Simple is limited to enabled, mode, brightness, vividness, starting hue and smoothing. It does not silently rewrite sample rate, accumulation, sensitivity, palette thresholds, gains or wiring order. An untouched value is not rewritten just because a slider displays rounded steps.
 
-Tap **Show explanations** for a short explanation beside each lighting parameter; hide them again for a compact view. This help toggle is also browser-only.
+Tap **Help** for explanations beside the lighting controls. The Apply bar stays at
+the top of Lighting while scrolling and shows the number of unsaved changes.
+It is disabled when there is nothing to save. Restart is under **Start the walk
+over**, separate from Apply, and requires saved or discarded edits.
+
+Simple brightness displays **0–100% of the existing safe range**: 100% maps to the
+unchanged firmware value 0.125; 64% maps to 0.08. Advanced retains the raw PWM
+percentage. **Fade smoothness** uses seconds (0–30), mapped to the same smoothing
+parameter in milliseconds (×1,000). It changes the visible fade, never sampling.
 
 **Advanced** exposes all ten modes, numerical protocol settings, hardware diagnostics, calibration, study controls and Duo. If an advanced mode is already active, Simple shows its current selection rather than silently replacing it. Switching views does not send an API mutation.
 
-Unsaved lighting edits remain in the form through view changes and temporary network interruptions. Hidden advanced edits are not applied by a Simple save. Use **Reload saved settings** to intentionally discard a draft and read the device's values. A page reload/closed tab is not an unsaved-draft archive.
+Unsaved lighting edits remain in the form through view changes and temporary network interruptions. Hidden advanced edits are not applied by a Simple save. Use **Reload lamp settings** to discard a draft and read the current live values, which may include temporary automation changes. **Temporary on lamp** means a RAM-only lighting command has occurred since the last settings save. A page reload/closed tab is not an unsaved-draft archive.
+
+### Optional Smart Home and quiet hours
+
+Use **Settings → Connect to Home Assistant** for the five-step checklist: enable
+local control, create/copy the dedicated key, download/install the integration,
+add the lamp in HA, then test the Light card and a temporary notification. The
+[beginner installation guide](../home-assistant.md) includes the real version-matched
+ZIP and exact folder layout; basic setup needs no YAML. Clipboard restrictions on
+local HTTP have a manual Show/select/Copy fallback. Installation requires access to
+HA's configuration directory, not a desktop for everyday lamp control.
+
+The guided panel is a dev.2 source update. The separately authorized and deployed
+8268d77/dev.1 image retains its original Smart Home panel; it was not replaced by
+this UI update. Its equivalent Enable, Create/replace, Test and Cancel controls work
+with the same API-v1 integration package.
+
+<figure class="mobile-figure"><img src="assets/mobile-smart-home.png" class="mobile-shot" width="320" alt="Optional local integration setup and quiet-hours controls, synthetic demonstration."><figcaption>Local integration setup. No credential is included in this illustration.</figcaption></figure>
+
+Open **Smart Home and quiet hours → Manage integrations and schedule**. Enable the
+lighting-only API only if needed. Saving creates a dedicated private credential;
+copy it into the optional Home Assistant integration, not an admin-token field.
+Replacing the credential revokes its predecessor and cancels temporary output.
+Ordinary status never reveals it. [Installation and automation examples](../home-assistant.md)
+cover motion, doors, leaks and bedtime.
+
+Quiet hours can darken the LEDs while random acquisition continues. Choose local
+start/end times and one of the supported timezones; every day is the default.
+After reboot, press **Set clock from browser**. Without a trusted clock, an enabled
+schedule stays dark. No internet time server or Home Assistant connection is required
+once the clock is set. Advanced day masks and alert-bypass permissions are expandable.
+
+The five-second blue test is a temporary alert, not a new lamp mode. Cancellation
+and expiry reveal the current underlying light without restarting its walk. Normal
+Home Assistant changes use RAM and disappear on reboot; permanent changes require
+a separately enabled permission and an explicit save. Keep quiet-hours bypass off
+unless a specific automation needs it. Guided calibration/test output and device
+protections take precedence. This is not a safety-certified alarm system.
+
+Locked studies require automation and schedules disabled. Exploratory recordings
+made with them enabled retain visual-intervention records and remain descriptive.
+See the [versioned API](../smart-light-api.md) for bounded duration/queue limits,
+priority, replay, permissions and the difference between transitions and RNG sampling.
 
 ### Home-screen shortcut, not an offline cache
 
@@ -152,12 +206,12 @@ The Simple selector emphasizes modes 0, 1, 2, 7 and 8. All original modes remain
 ### A first lighting walkthrough
 
 1. Choose **Free Color Walk**.
-2. Keep existing confirmed wiring/calibration. Try the default 8% brightness or lower for a first uncovered-board check.
-3. Set vividness near 90% and smoothness to **1500 ms** for a moderately soft fade.
+2. Keep existing confirmed wiring/calibration. Start low for an uncovered-board check. The default is 64% in Simple, equivalent to 8% PWM in Advanced.
+3. Set vividness near 90% and fade smoothness to **1.5 seconds** (1500 ms in Advanced) for a moderately soft fade.
 4. Tap **Apply Settings**. Observe the lamp rather than treating the on-screen swatch as a light measurement.
 5. Close the browser briefly; ordinary operation continues on the device.
 
-<figure class="mobile-figure"><img src="assets/mobile-lighting.png" class="mobile-shot" width="320" alt="Simple Lighting screen. Values shown are an illustrative software fixture."><figcaption>Simple lighting controls. Show explanations reveals the parameter help.</figcaption></figure>
+<figure class="mobile-figure"><img src="assets/mobile-lighting.png" class="mobile-shot" width="320" alt="Simple Lighting screen. Values shown are an illustrative software fixture."><figcaption>Simple lighting controls. Help reveals parameter explanations; Apply is separate from Restart.</figcaption></figure>
 
 ### Apply Settings versus Restart Walk
 
