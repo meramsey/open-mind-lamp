@@ -3,7 +3,7 @@ cffi==2.1.1
 cssselect2==0.10.1
 fonttools==4.69.1
 Markdown==3.8.2
-pillow==11.3.0
+pillow==13.0.0
 pycparser==3.12
 pydyf==0.13.0
 PyMuPDF==1.26.3
